@@ -79,8 +79,8 @@ export async function startClockFlow(chatId: string, user: LinkedUser, action: "
   await sendTelegramMessage(
     chatId,
     action === "in"
-      ? "Clock In via Telegram\n1) Ketuk tombol kirim lokasi\n2) Kirim foto selfie"
-      : "Clock Out via Telegram\n1) Ketuk tombol kirim lokasi\n2) Kirim foto selfie",
+      ? "Clock In via Telegram\n1) Ketuk tombol kirim lokasi\n2) Kirim foto selfie wajah dari kamera"
+      : "Clock Out via Telegram\n1) Ketuk tombol kirim lokasi\n2) Kirim foto selfie wajah dari kamera",
     { reply_markup: locationKeyboard() }
   );
 }
@@ -108,9 +108,11 @@ export async function handleClockLocation(chatId: string, latitude: number, long
     longitude,
     jamKerjaId: session.jamKerjaId,
   });
-  await sendTelegramMessage(chatId, "Lokasi diterima. Sekarang kirim foto selfie saja (tanpa caption /clockin).", {
-    reply_markup: removeKeyboard(),
-  });
+  await sendTelegramMessage(
+    chatId,
+    "Lokasi diterima. Sekarang kirim foto selfie wajah dari kamera (bukan file/galeri dokumen, tanpa caption).",
+    { reply_markup: removeKeyboard() }
+  );
 }
 
 export async function handleClockPhoto(chatId: string, fileId: string, user: LinkedUser) {

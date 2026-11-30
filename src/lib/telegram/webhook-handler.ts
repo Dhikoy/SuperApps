@@ -293,13 +293,14 @@ async function handleMessage(msg: TgMessage) {
   }
 
   if (msg.document?.mime_type?.startsWith("image/")) {
-    const user = await resolveUser(chatId);
-    if (!user) {
-      await sendTelegramMessage(chatId, "Hubungkan akun dulu.");
+    const clockSession = await prisma.telegramClockSession.findUnique({ where: { chatId } });
+    if (clockSession && clockSession.expiresAt >= new Date() && clockSession.step === "photo") {
+      await sendTelegramMessage(
+        chatId,
+        "Presensi hanya menerima foto selfie wajah dari kamera. Jangan kirim sebagai file/dokumen — kirim sebagai Foto."
+      );
       return;
     }
-    await handleClockPhoto(chatId, msg.document.file_id, user);
-    return;
   }
 
   if (text.startsWith("/start")) {
