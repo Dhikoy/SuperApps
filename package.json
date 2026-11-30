@@ -20,6 +20,7 @@
     "db:sync-attendance": "tsx scripts/sync-attendance.ts",
     "db:seed-holidays": "tsx scripts/seed-holidays.ts",
     "db:seed-holidays-2027": "tsx scripts/seed-holidays.ts",
+    "db:seed-offices": "tsx scripts/seed-offices.ts",
     "db:import-inventory": "tsx scripts/import-office-inventory.ts",
     "db:accounting-backfill": "tsx scripts/accounting-backfill.ts",
     "db:dedupe-attendance": "tsx scripts/dedupe-attendance.ts",

@@ -74,6 +74,9 @@ npm run db:sync-attendance || true
 echo "==> Libur nasional 2026 + 2027..."
 npm run db:seed-holidays || true
 
+echo "==> Lokasi kantor bersama (Senopati dll.)..."
+npm run db:seed-offices || true
+
 echo "==> Import inventaris kantor..."
 npm run db:import-inventory || true
 
