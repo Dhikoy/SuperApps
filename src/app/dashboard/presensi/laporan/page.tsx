@@ -4,6 +4,12 @@ import { useEffect, useState } from "react";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
 import { getCalendarMonthForDate, MONTHS_ID } from "@/lib/period";
 import { PresensiTable } from "@/components/PresensiTable";
+import {
+  AttendanceEditModal,
+  VerificationNotes,
+  type AttendanceCorrectionItem,
+} from "@/components/AttendanceVerification";
+import { toDateKey } from "@/lib/holidays";
 
 type Employee = { nik: string; name: string; userId: string; role: string };
 type Summary = {
@@ -27,6 +33,7 @@ type Attendance = {
   clockOutSelfieImage: string | null;
   user: { name: string; userId: string };
   jamKerja: { shiftName: string } | null;
+  corrections: AttendanceCorrectionItem[];
 };
 
 type Review = {
@@ -154,8 +161,35 @@ export default function LaporanPresensiPage() {
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisVersion, setAnalysisVersion] = useState(0);
+  const [reportVersion, setReportVersion] = useState(0);
+  const [editing, setEditing] = useState<Attendance | null>(null);
+  const [role, setRole] = useState<Role | null>(null);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+  const monthStart = `${monthKey}-01`;
+  const monthEnd = `${monthKey}-${new Date(year, month, 0).getDate()}`;
+  const visibleAttendances = attendances.filter((att) => {
+    const day = toDateKey(new Date(att.date));
+    return (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
+  });
+
+  function resetDates() {
+    setDateFrom("");
+    setDateTo("");
+  }
+
+  function reloadReport() {
+    setEditing(null);
+    setReportVersion((value) => value + 1);
+  }
 
   useEffect(() => {
+    fetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((data) => setRole(data.role ?? null))
+      .catch(() => {});
     fetch("/api/users")
       .then((r) => r.json())
       .then(setEmployees)
@@ -179,7 +213,7 @@ export default function LaporanPresensiPage() {
         setPeriodLabel(data.periodLabel ?? "");
       })
       .finally(() => setLoading(false));
-  }, [year, month, userId]);
+  }, [year, month, userId, reportVersion]);
 
   useEffect(() => {
     if (tab !== "analysis") return;
@@ -265,7 +299,10 @@ export default function LaporanPresensiPage() {
           <label className="block text-xs font-medium text-slate-500 mb-1">Bulan</label>
           <select
             value={month}
-            onChange={(e) => setMonth(Number(e.target.value))}
+            onChange={(e) => {
+              setMonth(Number(e.target.value));
+              resetDates();
+            }}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
             {MONTHS_ID.map((m, i) => (
@@ -277,7 +314,10 @@ export default function LaporanPresensiPage() {
           <label className="block text-xs font-medium text-slate-500 mb-1">Tahun</label>
           <select
             value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
+            onChange={(e) => {
+              setYear(Number(e.target.value));
+              resetDates();
+            }}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
             {[2025, 2026, 2027].map((y) => (
@@ -415,7 +455,7 @@ export default function LaporanPresensiPage() {
             </div>
           </>
         )
-      ) : loading ? (
+      ) : loading && summary.length === 0 ? (
         <p className="text-slate-500 text-sm">Memuat laporan...</p>
       ) : (
         <>
@@ -455,14 +495,45 @@ export default function LaporanPresensiPage() {
           </div>
 
           <div className="rounded-xl bg-white shadow-sm border border-slate-100 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100">
-              <h2 className="font-semibold">Detail Presensi</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Klik header <strong>Clock In</strong> untuk urut jam terawal (↑) atau terakhir (↓)
-              </p>
+            <div className="flex flex-wrap items-end justify-between gap-4 px-6 py-4 border-b border-slate-100">
+              <div>
+                <h2 className="font-semibold">Detail Presensi</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Klik header <strong>Clock In</strong> untuk urut jam terawal (↑) atau terakhir (↓)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="text-xs font-medium text-slate-500">
+                  Dari tanggal
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    min={monthStart}
+                    max={dateTo || monthEnd}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="text-xs font-medium text-slate-500">
+                  Sampai tanggal
+                  <input
+                    type="date"
+                    value={dateTo}
+                    min={dateFrom || monthStart}
+                    max={monthEnd}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+                {(dateFrom || dateTo) && (
+                  <button type="button" onClick={resetDates} className="py-2 text-sm text-[#503200] hover:underline">
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
             <PresensiTable
-              rows={attendances.map((att) => ({
+              rows={visibleAttendances.map((att) => ({
                 id: att.id,
                 date: att.date,
                 clockInTime: att.clockInTime,
@@ -476,12 +547,32 @@ export default function LaporanPresensiPage() {
                 jamKerja: att.jamKerja
                   ? { shiftName: att.jamKerja.shiftName, standardClockIn: "" }
                   : null,
+                below: att.corrections.length > 0 && (
+                  <VerificationNotes
+                    corrections={att.corrections}
+                    attendance={att}
+                    role={role}
+                    onSaved={reloadReport}
+                  />
+                ),
               }))}
               showLocation={false}
               embedded
+              onEdit={(row) => setEditing(attendances.find((att) => att.id === row.id) ?? null)}
             />
           </div>
         </>
+      )}
+
+      {editing && (
+        <AttendanceEditModal
+          key={editing.id}
+          attendance={editing}
+          attendanceId={editing.id}
+          subtitle={`${editing.user.name} · ${new Date(editing.date).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })}`}
+          onClose={() => setEditing(null)}
+          onSaved={reloadReport}
+        />
       )}
     </div>
   );

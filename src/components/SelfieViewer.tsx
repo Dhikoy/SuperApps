@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 type SelfieViewerProps = {
   src: string;
@@ -36,7 +37,7 @@ export function SelfieViewer({ src, alt = "Foto selfie presensi", size = "md", l
         type="button"
         onClick={() => setOpen(true)}
         className="group inline-flex items-center gap-2 rounded-lg transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-brand/40"
-        title="Lihat foto selfie"
+        title="Lihat foto"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt={alt} className={`${thumbClass} cursor-zoom-in`} />
@@ -45,13 +46,13 @@ export function SelfieViewer({ src, alt = "Foto selfie presensi", size = "md", l
         )}
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[160] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
           onClick={() => setOpen(false)}
           role="dialog"
           aria-modal="true"
-          aria-label="Pratinjau foto selfie"
+          aria-label="Pratinjau foto"
         >
           <div
             className="relative max-h-[90vh] max-w-lg animate-fade-in"
@@ -73,7 +74,8 @@ export function SelfieViewer({ src, alt = "Foto selfie presensi", size = "md", l
             />
             <p className="mt-3 text-center text-sm text-white/80">Klik di luar foto untuk menutup</p>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

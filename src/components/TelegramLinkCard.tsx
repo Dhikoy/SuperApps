@@ -80,7 +80,7 @@ export function TelegramLinkCard() {
     <div className="rounded-xl border bg-white p-5 sm:p-6 max-w-xl space-y-3">
       <h2 className="font-semibold text-slate-900">Telegram</h2>
       <p className="text-sm text-slate-500">
-        Notifikasi lembur/cuti/slip, reminder absensi, approve di chat, dan clock-in/out via bot.
+        Notifikasi lembur/cuti/slip, kode lupa password, reminder absensi, approve di chat, dan clock-in/out via bot.
         Website tetap bisa dipakai untuk semua fitur.
       </p>
 

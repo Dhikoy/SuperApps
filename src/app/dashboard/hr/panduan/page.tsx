@@ -208,8 +208,9 @@ export default function PanduanHrPage() {
       <Section id="koreksi" title="Koreksi Absensi" href="/dashboard/hr/koreksi-absensi">
         <ol className="list-decimal space-y-1 pl-5">
           <li>Filter Pending untuk permintaan dari web atau Telegram.</li>
-          <li>Cocokkan tanggal, jam yang diminta, dan alasan.</li>
-          <li>Setujui atau tolak. Jam absen berubah hanya setelah disetujui.</li>
+          <li>Cocokkan tanggal, jam yang diminta, alasan, dan foto bukti.</li>
+          <li>Setujui (jam dan status masih bisa diubah) atau tolak. Jam absen berubah setelah disetujui HRD atau Super Admin.</li>
+          <li>Untuk memperbaiki presensi langsung, klik Edit di Laporan Presensi → Detail Presensi. Perubahan langsung berlaku.</li>
         </ol>
       </Section>
 

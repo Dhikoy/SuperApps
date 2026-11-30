@@ -5,6 +5,10 @@ import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
+import { AttendanceEditModal, WAITING_LABEL } from "@/components/AttendanceVerification";
+import { SelfieViewer } from "@/components/SelfieViewer";
+import { isAttendanceVerifier } from "@/lib/attendance-verification";
+import type { Role } from "@/lib/roles";
 import {
   DataTablePagination,
   DataTableShell,
@@ -17,9 +21,12 @@ type Correction = {
   date: string;
   requestedClockIn: string | null;
   requestedClockOut: string | null;
+  requestedStatus: string | null;
+  reviewerName: string | null;
+  reviewNote: string | null;
   reason: string;
+  evidencePath: string | null;
   approvalStatus: string;
-  reviewedBy: string | null;
   reviewedAt: string | null;
   createdAt: string;
   user: { nik: string; name: string; company: string | null; userId: string };
@@ -31,6 +38,15 @@ export default function KoreksiAbsensiPage() {
   const [items, setItems] = useState<Correction[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState("PENDING");
+  const [role, setRole] = useState<Role | null>(null);
+  const [approving, setApproving] = useState<Correction | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((data) => setRole(data.role ?? null))
+      .catch(() => {});
+  }, []);
 
   async function load() {
     setLoading(true);
@@ -63,17 +79,17 @@ export default function KoreksiAbsensiPage() {
 
   const table = useDataTable(items, filterFn, 10);
 
-  async function review(id: string, action: "approve" | "reject") {
-    const res = await hrFetchJson("/api/hr/attendance-corrections", {
+  async function reject(id: string) {
+    const res = await hrFetchJson<{ message?: string }>("/api/hr/attendance-corrections", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, action }),
+      body: JSON.stringify({ id, action: "reject" }),
     });
     if (!res.ok) {
       showToast(res.error, "error");
       return;
     }
-    showToast(action === "approve" ? "Koreksi disetujui" : "Koreksi ditolak", "success");
+    showToast(res.data.message ?? "Tersimpan", "success");
     load();
   }
 
@@ -81,7 +97,7 @@ export default function KoreksiAbsensiPage() {
     <div className="space-y-6 p-6 sm:p-8 max-w-6xl">
       <PageHeader
         title="Koreksi Absensi"
-        subtitle="Persetujuan koreksi jam masuk/pulang dari karyawan (web & Telegram)"
+        subtitle="Koreksi presensi (web & Telegram) berlaku setelah disetujui HRD atau Super Admin"
         badge={
           filterStatus === "PENDING"
             ? `${items.length} pending`
@@ -161,28 +177,42 @@ export default function KoreksiAbsensiPage() {
                     <td className="px-4 py-2.5 border-t border-slate-100 text-xs font-medium">
                       <div>In: {row.requestedClockIn ?? "(tetap)"}</div>
                       <div>Out: {row.requestedClockOut ?? "(tetap)"}</div>
+                      {row.requestedStatus && <div>Status: {row.requestedStatus}</div>}
                     </td>
                     <td className="px-4 py-2.5 border-t border-slate-100 max-w-[220px]">
                       <p className="line-clamp-3" title={row.reason}>
                         {row.reason}
                       </p>
+                      {row.evidencePath && (
+                        <SelfieViewer src={row.evidencePath} alt="Bukti koreksi presensi" size="sm" label="Lihat bukti" />
+                      )}
                     </td>
                     <td className="px-4 py-2.5 border-t border-slate-100">
-                      <StatusBadge status={row.approvalStatus} />
+                      {row.approvalStatus === "PENDING" ? (
+                        <span className="text-xs font-semibold text-amber-700">
+                          {WAITING_LABEL}
+                        </span>
+                      ) : (
+                        <StatusBadge status={row.approvalStatus} />
+                      )}
+                      <div className="mt-1 text-xs text-slate-500">
+                        {row.reviewerName && <p>{row.reviewerName}</p>}
+                        {row.reviewNote && <p className="italic">&ldquo;{row.reviewNote}&rdquo;</p>}
+                      </div>
                     </td>
                     <td className="px-4 py-2.5 border-t border-slate-100 space-x-2 whitespace-nowrap">
-                      {row.approvalStatus === "PENDING" && (
+                      {row.approvalStatus === "PENDING" && role && isAttendanceVerifier(role) && (
                         <>
                           <button
                             type="button"
-                            onClick={() => review(row.id, "approve")}
+                            onClick={() => setApproving(row)}
                             className="text-xs text-emerald-600 font-medium"
                           >
                             Setujui
                           </button>
                           <button
                             type="button"
-                            onClick={() => review(row.id, "reject")}
+                            onClick={() => reject(row.id)}
                             className="text-xs text-red-600 font-medium"
                           >
                             Tolak
@@ -206,6 +236,20 @@ export default function KoreksiAbsensiPage() {
           onPageChange={table.setPage}
         />
       </DataTableShell>
+
+      {approving && (
+        <AttendanceEditModal
+          key={approving.id}
+          attendance={approving.attendance ?? { clockInTime: null, clockOutTime: null, status: "ALPHA" }}
+          subtitle={`${approving.user.name} · ${new Date(approving.date).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })}`}
+          correction={approving}
+          onClose={() => setApproving(null)}
+          onSaved={() => {
+            setApproving(null);
+            load();
+          }}
+        />
+      )}
     </div>
   );
 }

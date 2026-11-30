@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/roles";
+import { photoContentType } from "@/lib/asset-photo";
 import { resolveSelfiePath } from "@/lib/selfie-storage";
 
 export async function GET(
@@ -24,10 +25,9 @@ export async function GET(
 
   try {
     const buffer = await fs.readFile(fullPath);
-    const ext = fullPath.endsWith(".png") ? "image/png" : "image/jpeg";
     return new NextResponse(buffer, {
       headers: {
-        "Content-Type": ext,
+        "Content-Type": photoContentType(fullPath),
         "Cache-Control": "private, max-age=86400",
       },
     });

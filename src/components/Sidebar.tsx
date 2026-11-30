@@ -143,7 +143,7 @@ export function Sidebar({ user }: { user: { name: string; role: Role } }) {
 
   return (
     <>
-      <aside className="hidden lg:flex w-[260px] shrink-0 flex-col sidebar-light min-h-screen">
+      <aside className="hidden lg:flex sticky top-0 h-dvh w-[260px] shrink-0 flex-col sidebar-light">
         <SidebarContent user={user} />
       </aside>
 

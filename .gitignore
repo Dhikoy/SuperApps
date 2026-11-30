@@ -55,3 +55,9 @@ next-env.d.ts
 *.db-*
 *.db.bak*
 *.tar.gz
+
+# backup database di server
+/backups/
+
+# pengaturan alat lokal
+/.claude/

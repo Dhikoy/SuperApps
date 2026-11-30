@@ -47,10 +47,8 @@ function matchesType(buffer: Buffer, ext: "jpg" | "png" | "webp") {
   return buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
 }
 
-export async function saveAssetPhoto(assetId: string, file: File) {
-  if (!/^[A-Za-z0-9]+$/.test(assetId)) {
-    throw new Error("Aset tidak valid");
-  }
+/** Validasi ukuran, tipe, dan isi foto unggahan. */
+export async function readPhoto(file: File) {
   if (file.size <= 0 || file.size > MAX_BYTES) {
     throw new Error("Foto maksimal 5 MB");
   }
@@ -59,6 +57,14 @@ export async function saveAssetPhoto(assetId: string, file: File) {
 
   const buffer = Buffer.from(await file.arrayBuffer());
   if (!matchesType(buffer, ext)) throw new Error("File foto tidak valid");
+  return { buffer, ext };
+}
+
+export async function saveAssetPhoto(assetId: string, file: File) {
+  if (!/^[A-Za-z0-9]+$/.test(assetId)) {
+    throw new Error("Aset tidak valid");
+  }
+  const { buffer, ext } = await readPhoto(file);
 
   await fs.mkdir(PHOTO_ROOT, { recursive: true });
   const filename = `${assetId}-${Date.now()}.${ext}`;

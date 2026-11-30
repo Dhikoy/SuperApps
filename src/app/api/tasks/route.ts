@@ -3,8 +3,13 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isValidCompanyCode } from "@/lib/companies-server";
 import { hasPermission } from "@/lib/roles";
-import { VALID_TASK_STATUSES, type TaskFormData } from "@/lib/tasks-shared";
-import type { TaskStatus } from "@/generated/prisma/enums";
+import {
+  TASK_PRIORITIES,
+  VALID_TASK_STATUSES,
+  getTaskAccessTier,
+  type TaskFormData,
+} from "@/lib/tasks-shared";
+import type { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
 
 function canReadTasks(role: Parameters<typeof hasPermission>[0]) {
   return (
@@ -18,8 +23,10 @@ async function parseTaskBody(body: Partial<TaskFormData>) {
   const title = body.title?.trim();
   const company = (body.company?.trim() || "BCI").toUpperCase();
   const status = (body.status || "BELUM_MULAI") as TaskStatus;
+  const priority = (body.priority || "MEDIUM") as TaskPriority;
   const description = body.description?.trim() || null;
   const assigneeId = body.assigneeId?.trim() || null;
+  const dueDate = body.dueDate ? new Date(body.dueDate) : null;
 
   if (!title) return { error: "Judul task wajib diisi" };
   if (!(await isValidCompanyCode(company))) {
@@ -28,8 +35,14 @@ async function parseTaskBody(body: Partial<TaskFormData>) {
   if (!VALID_TASK_STATUSES.includes(status)) {
     return { error: "Status tidak valid" };
   }
+  if (!TASK_PRIORITIES.includes(priority)) {
+    return { error: "Prioritas tidak valid" };
+  }
+  if (body.dueDate && isNaN(dueDate?.getTime() ?? NaN)) {
+    return { error: "Format tanggal batas waktu tidak valid" };
+  }
 
-  return { title, company, status, description, assigneeId };
+  return { title, company, status, priority, description, assigneeId, dueDate };
 }
 
 export async function GET(request: NextRequest) {
@@ -40,14 +53,26 @@ export async function GET(request: NextRequest) {
   }
 
   const company = request.nextUrl.searchParams.get("company")?.toUpperCase();
-  const canViewAll =
-    hasPermission(session.role, "tasks:manage") || hasPermission(session.role, "tasks:view");
+  const tier = getTaskAccessTier(session.role);
 
-  const where = canViewAll
-    ? company
-      ? { company }
-      : {}
-    : { assigneeId: session.nik, ...(company ? { company } : {}) };
+  const where =
+    tier === 1
+      ? company
+        ? { company }
+        : {}
+      : tier === 2
+        ? {
+            ...(company ? { company } : {}),
+            OR: [
+              { assigneeId: session.nik },
+              { assigneeId: null },
+              { assignee: { role: "STAFF" as const } },
+            ],
+          }
+        : {
+            assigneeId: session.nik,
+            ...(company ? { company } : {}),
+          };
 
   const tasks = await prisma.task.findMany({
     where,
@@ -57,6 +82,9 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: "desc" },
         take: 20,
         include: { author: { select: { nik: true, name: true } } },
+      },
+      subtasks: {
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       },
     },
     orderBy: [{ company: "asc" }, { updatedAt: "desc" }],
@@ -68,7 +96,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!hasPermission(session.role, "tasks:manage")) {
+
+  const tier = getTaskAccessTier(session.role);
+  if (tier === 3) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -81,13 +111,19 @@ export async function POST(request: NextRequest) {
   if (parsed.assigneeId) {
     const assignee = await prisma.user.findUnique({
       where: { nik: parsed.assigneeId },
-      select: { company: true },
+      select: { company: true, role: true },
     });
     if (!assignee) {
       return NextResponse.json({ error: "PIC tidak ditemukan" }, { status: 400 });
     }
     if (assignee.company !== parsed.company) {
       return NextResponse.json({ error: "PIC harus dari PT yang sama" }, { status: 400 });
+    }
+    if (tier === 2 && parsed.assigneeId !== session.nik && assignee.role !== "STAFF") {
+      return NextResponse.json(
+        { error: "Anda hanya dapat menugaskan task ke diri sendiri atau Staff" },
+        { status: 403 }
+      );
     }
   }
 
@@ -97,7 +133,9 @@ export async function POST(request: NextRequest) {
       description: parsed.description,
       company: parsed.company,
       status: parsed.status,
+      priority: parsed.priority,
       assigneeId: parsed.assigneeId,
+      dueDate: parsed.dueDate,
     },
     include: {
       assignee: { select: { nik: true, name: true, company: true } },

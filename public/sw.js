@@ -1,5 +1,5 @@
 // Halaman & API berisi data karyawan: jangan pernah di-cache. Hanya aset statis + halaman offline.
-const CACHE = "superapps-bci-v2";
+const CACHE = "superapps-bci-v3";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png"];
 
@@ -36,7 +36,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isStaticAsset(url)) {
+  // Nama file dev tidak berubah saat kode berubah, jadi cache-first akan menyajikan kode lama
+  if (isStaticAsset(url) && url.hostname !== "localhost") {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

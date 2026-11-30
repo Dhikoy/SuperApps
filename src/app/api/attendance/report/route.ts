@@ -10,6 +10,7 @@ import { attendanceScopeUserWhere } from "@/lib/attendance-scope";
 import { summarizeAttendances } from "@/lib/attendance-summary";
 import { getJakartaTodayEnd } from "@/lib/timezone";
 import { getAttendanceAnalysis } from "@/lib/attendance-analysis-server";
+import { withReviewerName } from "@/lib/attendance-correction";
 
 export async function GET(request: NextRequest) {
   const session = await getSession();
@@ -134,6 +135,7 @@ export async function GET(request: NextRequest) {
       include: {
         user: { select: { name: true, userId: true, role: true } },
         jamKerja: { select: { shiftName: true, standardClockIn: true } },
+        corrections: { orderBy: { createdAt: "desc" } },
       },
       orderBy: [{ user: { name: "asc" } }, { date: "desc" }],
     })
@@ -277,12 +279,17 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  const corrections = await withReviewerName(attendances.flatMap((a) => a.corrections));
+
   return NextResponse.json({
     year,
     month,
     mode,
     periodLabel,
-    attendances,
+    attendances: attendances.map((a) => ({
+      ...a,
+      corrections: corrections.filter((c) => c.attendanceId === a.id),
+    })),
     summary: summaryData,
   });
 }

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { hasPermission, type Role } from "@/lib/roles";
+import { isAttendanceVerifier } from "@/lib/attendance-verification";
 import { formatPeriodLabel, getPeriodForDate } from "@/lib/period";
 import { loadUserPayrollItem } from "@/lib/payroll-data";
 import { notifyPayrollSlip } from "@/lib/telegram/notify";
@@ -69,6 +70,10 @@ export async function sendPendingList(chatId: string, role: Role) {
       where: { approvalStatus: { in: ["PENDING", "ATASAN_APPROVED"] } },
     });
     if (n) lines.push(`• Cuti pending: ${n}`);
+  }
+  if (isAttendanceVerifier(role)) {
+    const n = await prisma.attendanceCorrection.count({ where: { approvalStatus: "PENDING" } });
+    if (n) lines.push(`• Koreksi absensi pending: ${n}`);
   }
   if (hasPermission(role, "finance:approve")) {
     const n = await prisma.fundRequest.count({ where: { status: "PENDING" } });

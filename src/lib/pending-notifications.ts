@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { hasAnyPermission, hasPermission, type Role } from "@/lib/roles";
+import { canEditEmployeeProfile, hasAnyPermission, hasPermission, type Role } from "@/lib/roles";
 import { safePendingLeaveCount } from "@/lib/safe-db";
+import { isAttendanceVerifier } from "@/lib/attendance-verification";
+import { resetRequestsSince } from "@/lib/password-reset";
 
 export type PendingNotifications = {
   leave: number;
@@ -52,11 +54,42 @@ export async function getPendingNotifications(role: Role): Promise<PendingNotifi
     }
   }
 
+  let attendance = 0;
+  if (isAttendanceVerifier(role)) {
+    attendance = await prisma.attendanceCorrection.count({ where: { approvalStatus: "PENDING" } });
+    if (attendance > 0) {
+      items.push({
+        type: "attendance",
+        label: "Koreksi Absensi",
+        count: attendance,
+        href: "/dashboard/hr/koreksi-absensi",
+      });
+    }
+  }
+
+  let passwordReset = 0;
+  if (canEditEmployeeProfile(role)) {
+    passwordReset = await prisma.user.count({
+      where: {
+        passwordResetRequestedAt: { gt: resetRequestsSince() },
+        ...(role === "SUPER_ADMIN" ? {} : { role: { not: "SUPER_ADMIN" } }),
+      },
+    });
+    if (passwordReset > 0) {
+      items.push({
+        type: "passwordReset",
+        label: "Lupa Password",
+        count: passwordReset,
+        href: "/dashboard/karyawan",
+      });
+    }
+  }
+
   return {
     leave,
     overtime,
     finance,
-    total: leave + overtime + finance,
+    total: leave + overtime + finance + attendance + passwordReset,
     items,
   };
 }

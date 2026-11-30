@@ -2,7 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { requirePermission, PageHeader, AlertBanner } from "@/components/ui";
 import { KaryawanManager } from "@/components/KaryawanManager";
-import { getAssignableRoles, hasAnyPermission, hasPermission, canEditEmployeeProfile, type Role } from "@/lib/roles";
+import { getAssignableRoles, hasAnyPermission, hasPermission, canEditEmployeeProfile, canManageUser, type Role } from "@/lib/roles";
+import { isResetRequestActive } from "@/lib/password-reset";
 import { serializeUserProfile, USER_PROFILE_SELECT } from "@/lib/user-profile";
 
 export default async function KaryawanPage() {
@@ -28,6 +29,7 @@ export default async function KaryawanPage() {
     bankAccount: string | null;
     homeAddress: string | null;
     flexibleAttendance: boolean;
+    passwordResetRequestedAt: Date | null;
   };
   let users: KaryawanRow[] = [];
   let dbError = false;
@@ -44,6 +46,7 @@ export default async function KaryawanPage() {
         jobTitle: true,
         flexibleAttendance: true,
         createdAt: true,
+        passwordResetRequestedAt: true,
         ...USER_PROFILE_SELECT,
       },
     });
@@ -77,12 +80,19 @@ export default async function KaryawanPage() {
 
       {!dbError && (
         <KaryawanManager
-          users={users.map((u) => ({
-            ...u,
-            role: u.role as Role,
-            createdAt: u.createdAt.toISOString(),
-            ...serializeUserProfile(u),
-          }))}
+          users={users
+            .map(({ passwordResetRequestedAt, ...u }) => ({
+              ...u,
+              role: u.role as Role,
+              createdAt: u.createdAt.toISOString(),
+              ...serializeUserProfile(u),
+              resetRequested:
+                canEditProfile &&
+                canManageUser(session.role, u.role as Role) &&
+                isResetRequestActive(passwordResetRequestedAt),
+            }))
+            // Yang meminta reset password di atas, sisanya tetap urut nama
+            .sort((a, b) => Number(b.resetRequested) - Number(a.resetRequested))}
           assignableRoles={assignableRoles}
           canManage={canManage}
           canEditProfile={canEditProfile}

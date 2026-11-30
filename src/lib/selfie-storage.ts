@@ -1,5 +1,7 @@
+import { randomUUID } from "crypto";
 import fs from "fs/promises";
 import path from "path";
+import { readPhoto } from "@/lib/asset-photo";
 
 const SELFIE_ROOT = path.join(process.cwd(), "data", "selfies");
 
@@ -31,10 +33,25 @@ export async function saveSelfieImage(
   return `/api/selfies/${opts.userNik}/${filename}`;
 }
 
+/** Bukti koreksi presensi — disajikan & dibatasi aksesnya oleh /api/selfies. */
+export async function saveEvidencePhoto(file: File, userNik: string): Promise<string> {
+  const { buffer, ext } = await readPhoto(file);
+  const dir = path.join(SELFIE_ROOT, userNik);
+  await fs.mkdir(dir, { recursive: true });
+  const filename = `bukti-${randomUUID()}.${ext}`;
+  await fs.writeFile(path.join(dir, filename), buffer);
+  return `/api/selfies/${userNik}/${filename}`;
+}
+
+export async function deleteEvidencePhoto(relativePath: string) {
+  const full = resolveSelfiePath(relativePath);
+  if (full) await fs.unlink(full).catch(() => {});
+}
+
+/** Hanya "<nik>/<file>": pemilik foto = folder pertama, jadi tidak boleh keluar dari folder itu. */
+const SELFIE_FILE = /^[\w-]+\/[\w-]+\.(jpg|jpeg|png|webp)$/;
+
 export function resolveSelfiePath(relativePath: string): string | null {
-  if (relativePath.startsWith("data:image/")) return null;
   const cleaned = relativePath.replace(/^\/api\/selfies\//, "");
-  const full = path.join(SELFIE_ROOT, cleaned);
-  if (!full.startsWith(SELFIE_ROOT)) return null;
-  return full;
+  return SELFIE_FILE.test(cleaned) ? path.join(SELFIE_ROOT, cleaned) : null;
 }

@@ -443,3 +443,149 @@ body {
 .ProseMirror:focus {
   outline: none;
 }
+
+/* ── Select modern (components/ui/Select) ── */
+.select-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.select-box > select {
+  width: 100%;
+  min-width: 0;
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid #e8dfd0;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  padding: 0.6rem 2.25rem 0.6rem 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  color: #1a1208;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+.select-marked > select { padding-left: 2.4rem; }
+.select-box > select:hover { border-color: #c9b48a; background: #fffdf8; }
+.select-box > select:focus-visible {
+  outline: none;
+  border-color: #503200;
+  box-shadow: 0 0 0 3px rgba(80, 50, 0, 0.14);
+}
+.select-mark {
+  position: absolute;
+  left: 0.95rem;
+  z-index: 1;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: var(--mark);
+  pointer-events: none;
+}
+.select-mark[data-badge] {
+  left: 0.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+.select-chevron {
+  position: absolute;
+  right: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  color: #7a4f00;
+  pointer-events: none;
+  transition: rotate 0.18s;
+}
+.select-box:has(> select:open) .select-chevron { rotate: 180deg; }
+
+.select-pill > select {
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--mark) 35%, #ffffff);
+  background: color-mix(in srgb, var(--mark) 13%, #ffffff);
+  padding: 0.3rem 1.75rem 0.3rem 1.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+}
+.select-pill > select:hover { background: color-mix(in srgb, var(--mark) 20%, #ffffff); }
+.select-pill .select-mark { left: 0.7rem; width: 0.5rem; height: 0.5rem; }
+.select-pill .select-chevron { right: 0.5rem; width: 0.9rem; height: 0.9rem; }
+
+@supports (appearance: base-select) {
+  .select-box > select,
+  .select-box > select::picker(select) { appearance: base-select; }
+  .select-box > select::picker-icon { display: none; }
+  .select-box > select::picker(select) {
+    margin-block: 0.4rem;
+    min-width: max(anchor-size(self-inline), 11rem);
+    max-width: min(22rem, calc(100vw - 2rem));
+    max-height: 18rem;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: #d8c9a8 transparent;
+    padding: 0.35rem;
+    border: 1px solid #e8dfd0;
+    border-radius: 1rem;
+    background: #ffffff;
+    box-shadow: 0 16px 40px rgba(61, 38, 0, 0.18);
+    opacity: 0;
+    translate: 0 -6px;
+    transition: opacity 0.16s, translate 0.16s, display 0.16s allow-discrete, overlay 0.16s allow-discrete;
+  }
+  .select-box > select:open::picker(select) { opacity: 1; translate: 0 0; }
+  @starting-style {
+    .select-box > select:open::picker(select) { opacity: 0; translate: 0 -6px; }
+  }
+  .select-box option {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 2.5rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: 0.7rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #1a1208;
+    cursor: pointer;
+  }
+  .select-box option[data-mark]::before {
+    content: "";
+    flex: none;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 999px;
+    background: var(--mark);
+  }
+  .select-box option[data-badge]::before {
+    content: attr(data-badge);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: #ffffff;
+  }
+  .select-box option::checkmark { order: 1; margin-left: auto; color: #503200; }
+  .select-box option:hover,
+  .select-box option:focus-visible { background: #fdf6e8; outline: none; }
+  .select-box option:checked { background: #f8edd6; font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .select-box > select::picker(select) { transition: none; }
+    .select-chevron { transition: none; }
+  }
+}

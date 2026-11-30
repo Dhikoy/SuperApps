@@ -16,6 +16,31 @@ export async function notifyTelegramChat(chatId: string | null | undefined, text
   await sendTelegramMessage(chatId, text, reply_markup ? { reply_markup } : undefined);
 }
 
+export async function notifyCorrectionSubmitted(
+  corr: {
+    id: string;
+    date: Date;
+    requestedClockIn: string | null;
+    requestedClockOut: string | null;
+    reason: string;
+    evidencePath: string | null;
+  },
+  name: string
+) {
+  const text =
+    `✏️ Koreksi absensi\n${name}\n` +
+    `Tanggal: ${corr.date.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })}\n` +
+    `Masuk → ${corr.requestedClockIn ?? "(tetap)"}\n` +
+    `Pulang → ${corr.requestedClockOut ?? "(tetap)"}\n` +
+    `Alasan: ${corr.reason}` +
+    (corr.evidencePath ? `\nBukti: ${appBaseUrl()}${corr.evidencePath}` : "");
+  for (const verifier of await findUsersByPermission("attendance:manage")) {
+    await sendTelegramMessage(verifier.telegramChatId!, text, {
+      reply_markup: approveKeyboard("ac", corr.id),
+    });
+  }
+}
+
 export async function notifyOvertimeSubmitted(overtime: {
   id: string;
   hours: number;

@@ -2,11 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission, type Role } from "@/lib/roles";
 import { getJakartaTodayStart } from "@/lib/timezone";
 import { resolveAttendanceStatus } from "@/lib/attendance-time";
+import { hasPendingCorrection } from "@/lib/attendance-correction";
+import { parseClockTime } from "@/lib/attendance-verification";
 import { resolvePresensiForUser, standardClockInFromConfig } from "@/lib/resolve-presensi";
 import { DEFAULT_CLOCK_IN, DEFAULT_CLOCK_OUT } from "@/lib/attendance-time";
-import { approveKeyboard, appBaseUrl, sendTelegramMessage } from "@/lib/telegram/client";
+import { appBaseUrl, sendTelegramMessage } from "@/lib/telegram/client";
 import { clearBotSession, getBotSession, patchBotSession, setBotSession } from "@/lib/telegram/bot-session";
-import { findUsersByPermission, notifyLeaveSubmitted } from "@/lib/telegram/notify";
+import { findUsersByPermission, notifyCorrectionSubmitted, notifyLeaveSubmitted } from "@/lib/telegram/notify";
 import { calcItemSubtotal, calcTotalAmount } from "@/lib/finance-workflow";
 import { saveSelfieImage } from "@/lib/selfie-storage";
 import { downloadTelegramFileAsDataUrl } from "@/lib/telegram/client";
@@ -41,6 +43,8 @@ function weekRangeJakarta(base = new Date()) {
   return { start, end };
 }
 
+const PENDING_CORRECTION = "Koreksi hari ini masih menunggu HRD / Super Admin.";
+
 /** 1. Koreksi absensi */
 export async function startCorrectionFlow(chatId: string, user: UserRef) {
   if (!hasPermission(user.role, "attendance:clock")) {
@@ -48,6 +52,10 @@ export async function startCorrectionFlow(chatId: string, user: UserRef) {
     return;
   }
   const today = getJakartaTodayStart();
+  if (await hasPendingCorrection(user.id, today)) {
+    await sendTelegramMessage(chatId, PENDING_CORRECTION);
+    return;
+  }
   const att = await prisma.attendance.findFirst({ where: { userId: user.id, date: today } });
   await setBotSession(chatId, "correction", "clockin", {
     attendanceId: att?.id ?? null,
@@ -65,9 +73,13 @@ export async function handleCorrectionText(chatId: string, user: UserRef, text: 
   if (!session || session.flow !== "correction") return false;
 
   if (session.step === "clockin") {
-    const v = text.trim() === "-" ? null : text.trim();
-    if (v && !/^\d{1,2}:\d{2}$/.test(v)) {
+    const v = text.trim() === "-" ? null : parseClockTime(text);
+    if (!v && text.trim() !== "-") {
       await sendTelegramMessage(chatId, "Format jam HH:MM, contoh 09:15");
+      return true;
+    }
+    if (!v && !session.data.currentIn) {
+      await sendTelegramMessage(chatId, "Belum ada clock in hari ini, jadi jam masuk wajib diisi. Contoh 09:15");
       return true;
     }
     await patchBotSession(chatId, "clockout", { requestedClockIn: v });
@@ -75,9 +87,15 @@ export async function handleCorrectionText(chatId: string, user: UserRef, text: 
     return true;
   }
   if (session.step === "clockout") {
-    const v = text.trim() === "-" ? null : text.trim();
-    if (v && !/^\d{1,2}:\d{2}$/.test(v)) {
+    const v = text.trim() === "-" ? null : parseClockTime(text);
+    if (!v && text.trim() !== "-") {
       await sendTelegramMessage(chatId, "Format jam HH:MM");
+      return true;
+    }
+    const { requestedClockIn, currentIn, currentOut } = session.data;
+    if ((!requestedClockIn || requestedClockIn === currentIn) && (!v || v === currentOut)) {
+      await clearBotSession(chatId);
+      await sendTelegramMessage(chatId, "Tidak ada perubahan, pengajuan dibatalkan.");
       return true;
     }
     await patchBotSession(chatId, "reason", { requestedClockOut: v });
@@ -91,27 +109,25 @@ export async function handleCorrectionText(chatId: string, user: UserRef, text: 
       return true;
     }
     const today = getJakartaTodayStart();
-    const corr = await prisma.attendanceCorrection.create({
-      data: {
-        userId: user.id,
-        attendanceId: (session.data.attendanceId as string) || null,
-        date: today,
-        requestedClockIn: (session.data.requestedClockIn as string) || null,
-        requestedClockOut: (session.data.requestedClockOut as string) || null,
-        reason,
-      },
-    });
-    const hrs = await findUsersByPermission("hr:manage");
-    const body =
-      `✏️ Koreksi absensi\n${user.name}\n` +
-      `Masuk → ${corr.requestedClockIn ?? "(tetap)"}\n` +
-      `Pulang → ${corr.requestedClockOut ?? "(tetap)"}\n` +
-      `Alasan: ${reason}`;
-    for (const h of hrs) {
-      await sendTelegramMessage(h.telegramChatId!, body, {
-        reply_markup: approveKeyboard("ac", corr.id),
+    const corr = await prisma.$transaction(async (tx) => {
+      if (await hasPendingCorrection(user.id, today, tx)) return null;
+      return tx.attendanceCorrection.create({
+        data: {
+          userId: user.id,
+          attendanceId: (session.data.attendanceId as string) || null,
+          date: today,
+          requestedClockIn: (session.data.requestedClockIn as string) || null,
+          requestedClockOut: (session.data.requestedClockOut as string) || null,
+          reason,
+        },
       });
+    });
+    if (!corr) {
+      await clearBotSession(chatId);
+      await sendTelegramMessage(chatId, PENDING_CORRECTION);
+      return true;
     }
+    await notifyCorrectionSubmitted(corr, user.name);
     await clearBotSession(chatId);
     await sendTelegramMessage(chatId, "Pengajuan koreksi dikirim ke HRD ✅");
     return true;

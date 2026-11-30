@@ -9,6 +9,7 @@ type AuthGateProps = {
 /**
  * Blokir dashboard sampai session valid.
  * Saat back/forward (bfcache) paksa reload dari server.
+ * Saat tab kembali aktif, cek ulang tanpa membongkar halaman supaya isian tidak hilang.
  */
 export function AuthGate({ children }: AuthGateProps) {
   const [authed, setAuthed] = useState(false);
@@ -16,7 +17,8 @@ export function AuthGate({ children }: AuthGateProps) {
   useEffect(() => {
     let active = true;
 
-    async function verifySession(): Promise<boolean> {
+    /** Status HTTP; 0 = server tidak terjangkau */
+    async function verifySession(): Promise<number> {
       try {
         const res = await fetch(`/api/auth/session?_=${Date.now()}`, {
           method: "GET",
@@ -27,17 +29,19 @@ export function AuthGate({ children }: AuthGateProps) {
             Pragma: "no-cache",
           },
         });
-        return res.ok;
+        return res.status;
       } catch {
-        return false;
+        return 0;
       }
     }
 
-    async function enforceAuth(reloadIfCached = false) {
-      const ok = await verifySession();
+    async function enforceAuth({ reloadIfCached = false, recheck = false } = {}) {
+      const status = await verifySession();
       if (!active) return;
+      // Gangguan jaringan/server sesaat bukan alasan mengeluarkan user yang sedang bekerja
+      if (recheck && status !== 200 && status !== 401) return;
 
-      if (!ok) {
+      if (status !== 200) {
         setAuthed(false);
         window.location.replace(`/login?expired=1&_=${Date.now()}`);
         return;
@@ -66,7 +70,7 @@ export function AuthGate({ children }: AuthGateProps) {
     function onPageShow(event: PageTransitionEvent) {
       setAuthed(false);
       if (event.persisted) {
-        void enforceAuth(true);
+        void enforceAuth({ reloadIfCached: true });
       } else {
         void enforceAuth();
       }
@@ -77,16 +81,19 @@ export function AuthGate({ children }: AuthGateProps) {
       void enforceAuth();
     }
 
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") void enforceAuth({ recheck: true }).catch(() => {});
+    }
+
     window.addEventListener("pageshow", onPageShow);
     window.addEventListener("popstate", onNavigate);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") onNavigate();
-    });
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       active = false;
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("popstate", onNavigate);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
