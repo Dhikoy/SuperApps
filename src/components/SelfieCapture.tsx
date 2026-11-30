@@ -10,55 +10,109 @@ type Props = {
 
 const MAX_WIDTH = 640;
 const JPEG_QUALITY = 0.72;
+const MIN_FACE_SCORE = 0.65;
+const MEDIAPIPE_VERSION = "1.2.3";
+const WASM_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
+const MODEL_URL =
+  "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
 
-type FaceDetectorLike = {
-  detect: (source: CanvasImageSource) => Promise<Array<{ boundingBox?: DOMRectReadOnly }>>;
+type Detection = { categories?: Array<{ score?: number }> };
+type FaceDetectorInstance = {
+  detect: (image: HTMLCanvasElement | HTMLVideoElement | HTMLImageElement) => { detections: Detection[] };
+  close?: () => void;
 };
 
-declare global {
-  interface Window {
-    FaceDetector?: new (options?: { maxDetectedFaces?: number; fastMode?: boolean }) => FaceDetectorLike;
+function bestFaceScore(detections: Detection[]): number {
+  let best = 0;
+  for (const d of detections) {
+    const score = d.categories?.[0]?.score ?? 0;
+    if (score > best) best = score;
   }
+  return best;
 }
 
-function compressDataUrl(source: CanvasImageSource, width: number, height: number): string | null {
+function frameToCanvas(video: HTMLVideoElement): HTMLCanvasElement | null {
+  const width = video.videoWidth || 0;
+  const height = video.videoHeight || 0;
+  if (width < 16 || height < 16) return null;
   const canvas = document.createElement("canvas");
   const scale = Math.min(1, MAX_WIDTH / width);
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }
 
-function getFaceDetector(): FaceDetectorLike | null {
-  if (typeof window === "undefined" || typeof window.FaceDetector !== "function") return null;
-  try {
-    return new window.FaceDetector({ maxDetectedFaces: 1, fastMode: true });
-  } catch {
-    return null;
-  }
-}
-
-async function frameHasFace(video: HTMLVideoElement, detector: FaceDetectorLike | null): Promise<boolean | null> {
-  if (!detector) return null;
-  try {
-    const faces = await detector.detect(video);
-    return faces.length > 0;
-  } catch {
-    return null;
-  }
+async function createDetector(delegate: "GPU" | "CPU"): Promise<FaceDetectorInstance> {
+  const vision = await import("@mediapipe/tasks-vision");
+  const fileset = await vision.FilesetResolver.forVisionTasks(WASM_CDN);
+  const detector = await vision.FaceDetector.createFromOptions(fileset, {
+    baseOptions: {
+      modelAssetPath: MODEL_URL,
+      delegate,
+    },
+    runningMode: "IMAGE",
+    minDetectionConfidence: MIN_FACE_SCORE,
+  });
+  return detector as FaceDetectorInstance;
 }
 
 export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const detectorRef = useRef<FaceDetectorLike | null>(null);
+  const detectorRef = useRef<FaceDetectorInstance | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState("");
-  const [faceHint, setFaceHint] = useState<"checking" | "ok" | "missing" | "unsupported">("checking");
+  const [modelError, setModelError] = useState("");
+  const [modelReady, setModelReady] = useState(false);
+  const [faceHint, setFaceHint] = useState<"loading" | "ok" | "missing">("loading");
   const [captureError, setCaptureError] = useState("");
   const [capturing, setCapturing] = useState(false);
+
+  useEffect(() => {
+    if (captured) return;
+    let cancelled = false;
+
+    async function initDetector() {
+      try {
+        const detector = await createDetector("GPU");
+        if (cancelled) {
+          detector.close?.();
+          return;
+        }
+        detectorRef.current = detector;
+        setModelReady(true);
+        setModelError("");
+      } catch {
+        try {
+          const detector = await createDetector("CPU");
+          if (cancelled) {
+            detector.close?.();
+            return;
+          }
+          detectorRef.current = detector;
+          setModelReady(true);
+          setModelError("");
+        } catch (err) {
+          console.error("Face detector init failed", err);
+          if (!cancelled) {
+            setModelReady(false);
+            setModelError(
+              "Gagal memuat deteksi wajah. Periksa koneksi internet lalu refresh. Presensi tidak bisa lanjut tanpa deteksi muka."
+            );
+          }
+        }
+      }
+    }
+
+    void initDetector();
+    return () => {
+      cancelled = true;
+      detectorRef.current?.close?.();
+      detectorRef.current = null;
+    };
+  }, [captured]);
 
   useEffect(() => {
     if (captured) return;
@@ -67,14 +121,10 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
       setCameraError("Presensi selfie hanya bisa via kamera live. Akses aplikasi lewat HTTPS (https://appsbci.com).");
       return;
     }
-
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError("Perangkat tidak mendukung kamera. Gunakan browser terbaru di HP/laptop.");
       return;
     }
-
-    detectorRef.current = getFaceDetector();
-    setFaceHint(detectorRef.current ? "checking" : "unsupported");
 
     let active = true;
     navigator.mediaDevices
@@ -92,9 +142,7 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
           return;
         }
         setStream(mediaStream);
-        if (videoRef.current) {
-          videoRef.current.srcObject = mediaStream;
-        }
+        if (videoRef.current) videoRef.current.srcObject = mediaStream;
       })
       .catch(() => {
         setCameraError("Tidak dapat mengakses kamera. Izinkan akses kamera di browser.");
@@ -111,51 +159,64 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
     };
   }, [stream]);
 
-  // Live face hint (Chrome/Android). Safari/iOS: tetap kamera depan live saja.
   useEffect(() => {
-    if (captured || cameraError || !stream) return;
-    const detector = detectorRef.current;
-    if (!detector) return;
-
-    let cancelled = false;
-    const tick = async () => {
-      const video = videoRef.current;
-      if (!video || video.readyState < 2) return;
-      const hasFace = await frameHasFace(video, detector);
-      if (cancelled || hasFace == null) return;
-      setFaceHint(hasFace ? "ok" : "missing");
-    };
-
-    const id = window.setInterval(() => {
-      void tick();
-    }, 700);
-    void tick();
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [captured, cameraError, stream]);
-
-  async function handleCapture() {
+    if (captured || cameraError || !stream || !modelReady) return;
     const video = videoRef.current;
-    if (!video || capturing) return;
+    const detector = detectorRef.current;
+    if (!video || !detector) return;
+
+    let alive = true;
+    let timer = 0;
+
+    const tick = () => {
+      if (!alive) return;
+      try {
+        if (video.readyState >= 2) {
+          const canvas = frameToCanvas(video);
+          if (canvas) {
+            const result = detector.detect(canvas);
+            const score = bestFaceScore(result.detections ?? []);
+            setFaceHint(score >= MIN_FACE_SCORE ? "ok" : "missing");
+          }
+        }
+      } catch {
+        setFaceHint("missing");
+      }
+      timer = window.setTimeout(tick, 350);
+    };
+
+    tick();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [captured, cameraError, stream, modelReady]);
+
+  function handleCapture() {
+    const video = videoRef.current;
+    const detector = detectorRef.current;
+    if (!video || !detector || capturing || !modelReady) return;
+
     setCaptureError("");
     setCapturing(true);
-
     try {
-      const hasFace = await frameHasFace(video, detectorRef.current);
-      if (hasFace === false) {
-        setCaptureError("Wajah tidak terdeteksi. Arahkan kamera ke muka Anda, lalu ambil lagi.");
+      const canvas = frameToCanvas(video);
+      if (!canvas) {
+        setCaptureError("Kamera belum siap. Tunggu sebentar lalu coba lagi.");
+        return;
+      }
+
+      const result = detector.detect(canvas);
+      const score = bestFaceScore(result.detections ?? []);
+      if (score < MIN_FACE_SCORE) {
+        setCaptureError("Wajah tidak terdeteksi. Hadapkan muka ke kamera — foto laptop/layar/barang lain ditolak.");
         setFaceHint("missing");
         return;
       }
 
-      const dataUrl = compressDataUrl(video, video.videoWidth || 640, video.videoHeight || 480);
-      if (!dataUrl) return;
-
       stream?.getTracks().forEach((t) => t.stop());
       setStream(null);
-      onCapture(dataUrl);
+      onCapture(canvas.toDataURL("image/jpeg", JPEG_QUALITY));
     } finally {
       setCapturing(false);
     }
@@ -182,6 +243,8 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
     );
   }
 
+  const blocked = !!cameraError || !!modelError || !stream || !modelReady || faceHint !== "ok" || capturing;
+
   return (
     <div className="space-y-3">
       <div>
@@ -189,32 +252,32 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
           Foto selfie wajah <span className="text-red-500">*</span>
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          Hanya kamera depan live. Upload galeri / foto selain wajah tidak diizinkan.
+          Wajib wajah nyata dari kamera depan. Foto laptop, layar, atau galeri akan ditolak.
         </p>
       </div>
 
-      {cameraError ? (
-        <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl p-3">{cameraError}</p>
+      {cameraError || modelError ? (
+        <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl p-3">
+          {cameraError || modelError}
+        </p>
       ) : (
         <div className="relative overflow-hidden rounded-2xl bg-black aspect-[4/3]">
           <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover mirror" />
-          {stream && faceHint !== "unsupported" && (
-            <div
-              className={`absolute left-3 right-3 bottom-3 rounded-xl px-3 py-2 text-center text-xs font-semibold ${
-                faceHint === "ok"
+          <div
+            className={`absolute left-3 right-3 bottom-3 rounded-xl px-3 py-2 text-center text-xs font-semibold ${
+              !modelReady || faceHint === "loading"
+                ? "bg-slate-800/80 text-slate-100"
+                : faceHint === "ok"
                   ? "bg-emerald-500/90 text-white"
-                  : faceHint === "missing"
-                    ? "bg-amber-500/90 text-white"
-                    : "bg-slate-800/80 text-slate-100"
-              }`}
-            >
-              {faceHint === "ok"
+                  : "bg-amber-500/90 text-white"
+            }`}
+          >
+            {!modelReady || faceHint === "loading"
+              ? "Memuat deteksi wajah…"
+              : faceHint === "ok"
                 ? "Wajah terdeteksi — siap diambil"
-                : faceHint === "missing"
-                  ? "Wajah belum terlihat — dekatkan muka ke kamera"
-                  : "Mengecek wajah…"}
-            </div>
-          )}
+                : "Wajah belum terlihat — hadapkan muka ke kamera"}
+          </div>
         </div>
       )}
 
@@ -224,11 +287,11 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
 
       <button
         type="button"
-        onClick={() => void handleCapture()}
-        disabled={!!cameraError || !stream || capturing || faceHint === "missing"}
+        onClick={handleCapture}
+        disabled={blocked}
         className="btn-primary w-full !py-4 text-base active:scale-[0.98]"
       >
-        {capturing ? "Memeriksa…" : "Ambil Foto Wajah"}
+        {capturing ? "Memeriksa wajah…" : "Ambil Foto Wajah"}
       </button>
     </div>
   );
