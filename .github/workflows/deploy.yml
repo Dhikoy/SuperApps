@@ -1,0 +1,60 @@
+name: Cek & Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Push beruntun: deploy berikutnya menunggu, tidak berjalan bersamaan
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Tes & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: file:./ci.db
+      # Hanya untuk build di GitHub; server memakai JWT_SECRET dari .env-nya sendiri
+      JWT_SECRET: ci-build-only-bukan-rahasia-produksi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npm run build
+
+  deploy:
+    name: Deploy ke VPS
+    needs: check
+    # Saklar: Settings → Secrets and variables → Actions → Variables → DEPLOY_ENABLED = true
+    if: vars.DEPLOY_ENABLED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    steps:
+      - name: Siapkan kunci SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Jalankan deploy di VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        # Kunci ini dibatasi di VPS: apa pun perintahnya, yang jalan hanya deploy/github-deploy.sh
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "root@$VPS_HOST" deploy

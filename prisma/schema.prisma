@@ -33,6 +33,13 @@ enum TaskStatus {
   DONE
 }
 
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
 enum AttendanceStatus {
   HADIR
   TERLAMBAT
@@ -131,6 +138,7 @@ model User {
   homeAddress   String?
   flexibleAttendance Boolean @default(false)
   mustChangePassword Boolean @default(false)
+  passwordResetRequestedAt DateTime?
   supervisorId  String?
   departmentId  String?
   jobGradeId    String?
@@ -176,6 +184,7 @@ model User {
   telegramUsername   String?
   telegramLinkedAt   DateTime?
   telegramLinkCodes  TelegramLinkCode[]
+  resetCode          PasswordResetCode?
   telegramReminders  TelegramReminderLog[]
   attendanceIssueReviews AttendanceIssueReview[] @relation("AttendanceIssueEmployee")
 }
@@ -189,6 +198,15 @@ model TelegramLinkCode {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+model PasswordResetCode {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [nik], onDelete: Cascade)
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
 }
 
 model TelegramClockSession {
@@ -428,7 +446,10 @@ model AttendanceCorrection {
   date               DateTime
   requestedClockIn   String?
   requestedClockOut  String?
+  requestedStatus    AttendanceStatus?
   reason             String
+  evidencePath       String?
+  reviewNote         String?
   approvalStatus     ApprovalStatus @default(PENDING)
   reviewedBy         String?
   reviewedAt         DateTime?
@@ -885,13 +906,16 @@ model Task {
   id           String     @id @default(cuid())
   title        String
   description  String?
-  company      String     @default("BCI")
-  status       TaskStatus @default(PROSES)
+  company      String       @default("BCI")
+  status       TaskStatus   @default(PROSES)
+  priority     TaskPriority @default(MEDIUM)
   assigneeId   String?
   assignee     User?      @relation("TaskAssignee", fields: [assigneeId], references: [nik])
   attendanceId String?
   attendance   Attendance? @relation(fields: [attendanceId], references: [id])
+  dueDate      DateTime?
   progressLogs TaskProgress[]
+  subtasks     TaskSubtask[]
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
@@ -911,6 +935,18 @@ model TaskProgress {
 
   @@index([taskId])
   @@index([authorId])
+}
+
+model TaskSubtask {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  title     String
+  isDone    Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([taskId])
 }
 
 /// Catatan Minutes of Meeting (Modul Information)

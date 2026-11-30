@@ -4,7 +4,10 @@ import { jwtVerify } from "jose";
 
 const PUBLIC_PATHS = [
   "/login",
+  "/lupa-password",
   "/api/auth/login",
+  "/api/auth/forgot-password",
+  "/api/auth/reset-password",
   "/api/health",
   "/api/integrations/pos/webhook",
   "/api/integrations/pos/events",

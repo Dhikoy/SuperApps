@@ -10,6 +10,9 @@ import { MonthPicker } from "./MonthPicker";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { ChangeUserIdForm } from "./ChangeUserIdForm";
 import { PresensiTable } from "@/components/PresensiTable";
+import { CorrectionRequest, VerificationNotes } from "@/components/AttendanceVerification";
+import { canRequestCorrection } from "@/lib/attendance-verification";
+import { withReviewerName } from "@/lib/attendance-correction";
 import { SlipGajiProfil } from "@/components/SlipGajiProfil";
 import { TelegramLinkCard } from "@/components/TelegramLinkCard";
 
@@ -43,10 +46,13 @@ export default async function ProfilPage({ searchParams }: Props) {
       },
       include: {
         jamKerja: { select: { shiftName: true, standardClockIn: true } },
+        corrections: { orderBy: { createdAt: "desc" } },
       },
       orderBy: { date: "desc" },
     })
   );
+
+  const corrections = await withReviewerName(attendances.flatMap((att) => att.corrections));
 
   const totalMasuk = attendances.filter((a) => a.clockInTime != null).length;
   const totalHadir = attendances.filter((a) => a.status === "HADIR").length;
@@ -148,6 +154,29 @@ export default async function ProfilPage({ searchParams }: Props) {
           longitude: att.longitude,
           user: { name: session.name },
           jamKerja: att.jamKerja,
+          action: att.corrections.some((c) => c.approvalStatus === "PENDING") ? (
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+              Pending
+            </span>
+          ) : (
+            canRequestCorrection(att.status) && (
+              <CorrectionRequest
+                attendanceId={att.id}
+                date={att.date.toISOString()}
+                clockInTime={att.clockInTime}
+              />
+            )
+          ),
+          below: att.corrections.length > 0 && (
+            <VerificationNotes
+              corrections={corrections.filter((c) => c.attendanceId === att.id)}
+              attendance={{
+                clockInTime: att.clockInTime,
+                clockOutTime: att.clockOutTime,
+                status: att.status,
+              }}
+            />
+          ),
         }))}
         showEmployee={false}
         showLocation={false}

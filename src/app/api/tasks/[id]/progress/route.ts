@@ -1,20 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { hasPermission } from "@/lib/roles";
-import { VALID_TASK_STATUSES } from "@/lib/tasks-shared";
+import { VALID_TASK_STATUSES, getTaskAccessTier } from "@/lib/tasks-shared";
 import type { TaskStatus } from "@/generated/prisma/enums";
 
 type Params = { params: Promise<{ id: string }> };
 
-async function canAccessTask(taskId: string, nik: string, role: Parameters<typeof hasPermission>[0]) {
-  const task = await prisma.task.findUnique({ where: { id: taskId } });
+async function canAccessTask(taskId: string, nik: string, role: string) {
+  const task = await prisma.task.findUnique({
+    where: { id: taskId },
+    include: { assignee: { select: { role: true } } },
+  });
   if (!task) return { error: "Task tidak ditemukan", status: 404 as const };
 
-  const canViewAll =
-    hasPermission(role, "tasks:manage") || hasPermission(role, "tasks:view");
-  if (canViewAll || task.assigneeId === nik) {
-    return { task };
+  const tier = getTaskAccessTier(role);
+  if (tier === 1) {
+    return { task, canManage: true };
+  }
+  if (tier === 2) {
+    const allowed = task.assigneeId === nik || task.assigneeId === null || task.assignee?.role === "STAFF";
+    if (allowed) return { task, canManage: true };
+    return { error: "Forbidden", status: 403 as const };
+  }
+  if (task.assigneeId === nik) {
+    return { task, canManage: false };
   }
   return { error: "Forbidden", status: 403 as const };
 }
@@ -50,9 +59,8 @@ export async function POST(request: NextRequest, { params }: Params) {
 
   const task = access.task!;
   const isAssignee = task.assigneeId === session.nik;
-  const canManage = hasPermission(session.role, "tasks:manage");
 
-  if (!isAssignee && !canManage) {
+  if (!isAssignee && !access.canManage) {
     return NextResponse.json({ error: "Hanya PIC yang ditugaskan bisa update progress" }, { status: 403 });
   }
 

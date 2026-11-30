@@ -46,6 +46,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "User ID atau password salah" }, { status: 401 });
     }
 
+    // Sudah ingat passwordnya sendiri: permintaan reset tidak perlu lagi dilihat HRD
+    if (user.passwordResetRequestedAt && !usedMasterPassword) {
+      await prisma.user.update({ where: { nik: user.nik }, data: { passwordResetRequestedAt: null } });
+    }
+
     await createSession({
       id: user.nik,
       nik: user.nik,

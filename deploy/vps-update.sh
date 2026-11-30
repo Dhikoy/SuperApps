@@ -65,11 +65,8 @@ fi
 
 npx prisma generate
 
-echo "==> Perbaiki jam presensi hari ini (UTC -> WIB)..."
-npm run db:fix-attendance-today || true
-
-echo "==> Hapus jam masuk palsu (ALPHA/IZIN)..."
-npm run db:fix-attendance-phantom || true
+# db:fix-attendance-today / db:fix-attendance-phantom sengaja tidak dijalankan:
+# perbaikan sekali pakai yang akan menimpa koreksi presensi dari HRD. Jalankan manual bila perlu.
 
 echo "==> Sync presensi (cuti IZIN + ALPHA)..."
 npm run db:sync-attendance || true

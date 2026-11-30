@@ -5,6 +5,9 @@ import { Fragment, useEffect, useState } from "react";
 import { IT_ROLE_COMPANY, ROLE_LABELS, canAssignUserRole, canDeleteUser, canManageUser, getDeleteUserBlockReason, type Role } from "@/lib/roles";
 import { CompanySelect } from "@/components/CompanySelect";
 import { INPUT_CLASS } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
+import { PasswordStrength } from "@/components/PasswordStrength";
+import { hrFetchJson } from "@/lib/hr-fetch";
 import { type UserProfileFields, formatJobTitle } from "@/lib/user-profile";
 import { suggestUserIdFromName } from "@/lib/user-id";
 
@@ -16,6 +19,7 @@ type UserRow = {
   company?: string | null;
   jobTitle?: string | null;
   flexibleAttendance?: boolean;
+  resetRequested?: boolean;
   createdAt: string;
 } & UserProfileFields;
 
@@ -85,6 +89,9 @@ export function KaryawanManager({
   const [form, setForm] = useState<CreateForm>(emptyCreateForm());
   const [updatingNik, setUpdatingNik] = useState<string | null>(null);
   const [deletingNik, setDeletingNik] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<{ user: UserRow; done?: boolean; error?: string } | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [resetting, setResetting] = useState(false);
   const [transferPrompt, setTransferPrompt] = useState<{
     nik: string;
     name: string;
@@ -231,6 +238,20 @@ export function KaryawanManager({
     setEditingProfileNik(null);
     setUpdatingNik(null);
     router.refresh();
+  }
+
+  async function handleResetPassword(user: UserRow) {
+    setResetting(true);
+    const res = await hrFetchJson(`/api/users/${encodeURIComponent(user.nik)}/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ newPassword }),
+    });
+    setResetting(false);
+    setResetTarget(res.ok ? { user, done: true } : { user, error: res.error });
+    if (res.ok) {
+      setUsers((prev) => prev.map((u) => (u.nik === user.nik ? { ...u, resetRequested: false } : u)));
+    }
   }
 
   async function handleDelete(nik: string, name: string, transferTo?: string) {
@@ -481,6 +502,58 @@ export function KaryawanManager({
         </div>
       )}
 
+      {resetTarget && (
+        <Modal
+          title="Reset password"
+          subtitle={`${resetTarget.user.name} · @${resetTarget.user.userId}`}
+          onClose={() => setResetTarget(null)}
+        >
+          {resetTarget.done ? (
+            <div role="status" className="space-y-3">
+              <p className="text-sm text-slate-600">Password berhasil diubah menjadi:</p>
+              <p className="select-all rounded-lg bg-slate-100 px-4 py-3 text-center font-mono text-xl tracking-widest">
+                {newPassword.trim()}
+              </p>
+              <p className="text-xs text-slate-500">
+                Berikan langsung ke karyawan; ia wajib menggantinya saat login.
+              </p>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleResetPassword(resetTarget.user);
+              }}
+              className="space-y-3"
+            >
+              <p className="text-sm text-slate-600">
+                Pastikan benar karyawannya yang meminta (telepon atau tatap muka). Password lama langsung tidak berlaku.
+              </p>
+              <label className="block text-xs font-semibold text-slate-500">
+                Password baru
+                <input
+                  type="text"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className={`${INPUT_CLASS} mt-1`}
+                  autoComplete="off"
+                  minLength={6}
+                  required
+                  autoFocus
+                />
+              </label>
+              <PasswordStrength password={newPassword} />
+              {resetTarget.error && (
+                <p role="alert" className="text-sm text-red-700">{resetTarget.error}</p>
+              )}
+              <button type="submit" disabled={resetting} className="btn-primary w-full">
+                {resetting ? "Memproses..." : "Simpan password"}
+              </button>
+            </form>
+          )}
+        </Modal>
+      )}
+
       <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
           <table className="w-full text-sm table-responsive">
             <thead>
@@ -610,6 +683,20 @@ export function KaryawanManager({
                                 className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#503200] bg-[#fdf6e8] ring-1 ring-[#e8dfd0] hover:bg-[#f7c200]/20"
                               >
                                 Profil
+                              </button>
+                            )}
+                            {user.resetRequested && !isEditingProfile && user.nik !== actorNik && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNewPassword("");
+                                  setResetTarget({ user });
+                                }}
+                                title="Karyawan meminta reset password"
+                                aria-label={`Reset password ${user.name}`}
+                                className="order-first rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-100 ring-1 ring-amber-300 hover:bg-amber-200"
+                              >
+                                🔔 Lupa password
                               </button>
                             )}
                             {canManage && canDeleteRow && (

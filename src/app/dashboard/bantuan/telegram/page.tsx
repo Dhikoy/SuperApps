@@ -49,7 +49,7 @@ export default function TelegramPanduanPage() {
             <code className="bg-slate-100 px-1 rounded">/clockout</code> — absensi lokasi + foto
           </li>
           <li>
-            <code className="bg-slate-100 px-1 rounded">/koreksi</code> — koreksi jam absen (HRD setujui di bot atau{" "}
+            <code className="bg-slate-100 px-1 rounded">/koreksi</code> — koreksi jam absen (HRD atau Super Admin setujui di bot atau{" "}
             <Link href="/dashboard/hr/koreksi-absensi" className="text-blue-600 font-medium">
               HR → Koreksi Absensi
             </Link>

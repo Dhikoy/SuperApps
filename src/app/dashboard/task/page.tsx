@@ -1,19 +1,33 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/roles";
+import { getTaskAccessTier } from "@/lib/tasks-shared";
 import { TaskPanel } from "@/components/TaskPanel";
 
 export default async function TaskPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const canManage = hasPermission(session.role, "tasks:manage");
-  const canViewAll = hasPermission(session.role, "tasks:view");
-  const canOwn = hasPermission(session.role, "tasks:own");
+  const canAccess =
+    hasPermission(session.role, "tasks:manage") ||
+    hasPermission(session.role, "tasks:view") ||
+    hasPermission(session.role, "tasks:own");
 
-  if (!canManage && !canViewAll && !canOwn) {
+  if (!canAccess) {
     redirect("/dashboard");
   }
 
-  return <TaskPanel canManage={canManage} canViewAll={canViewAll || canManage} userNik={session.nik} />;
+  const accessTier = getTaskAccessTier(session.role);
+  const canManage = accessTier === 1 || accessTier === 2;
+  const canViewAll = accessTier === 1 || accessTier === 2;
+
+  return (
+    <TaskPanel
+      canManage={canManage}
+      canViewAll={canViewAll}
+      userNik={session.nik}
+      userRole={session.role}
+      accessTier={accessTier}
+    />
+  );
 }

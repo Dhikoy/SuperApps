@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
 
 const MODULES = [
@@ -247,6 +248,12 @@ export default function LoginPage() {
                       )}
                     </button>
                   </div>
+                </div>
+
+                <div className="text-right">
+                  <Link href="/lupa-password" className="text-sm font-medium text-[#503200] hover:underline">
+                    Lupa password?
+                  </Link>
                 </div>
 
                 {error && (
