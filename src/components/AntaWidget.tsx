@@ -45,7 +45,7 @@ export function AntaWidget() {
   }
 
   return (
-    <div className="fixed z-50 right-4 bottom-[5.25rem] lg:bottom-6 lg:right-6 flex flex-col items-end">
+    <div className="fixed z-50 right-4 bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 lg:right-6 flex flex-col items-end">
       {open && (
         <div className="mb-3 flex h-[min(70vh,520px)] w-[min(calc(100vw-2rem),380px)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <div className="flex items-center gap-3 bg-[#503200] px-4 py-3 text-white">

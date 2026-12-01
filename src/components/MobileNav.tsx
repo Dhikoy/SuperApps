@@ -60,6 +60,7 @@ export function MobileNav({ user }: { user: { role: Role } }) {
 
   const canClock = hasPermission(user.role, "attendance:clock");
   const [clockState, setClockState] = useState<"in" | "out" | "done" | null>(null);
+  const [tapped, setTapped] = useState<{ from: string; index: number } | null>(null);
 
   useEffect(() => {
     if (!canClock) return;
@@ -112,24 +113,41 @@ export function MobileNav({ user }: { user: { role: Role } }) {
     },
   ];
 
+  const activeIndex = tabs.findIndex((tab) => tab.match(pathname));
+  // Pil langsung bergeser saat diketuk; kembali ke halaman aktif begitu rute berganti
+  const pillIndex = tapped && tapped.from === pathname ? tapped.index : activeIndex;
+  const slots = tabs.length + 1; // + tombol Menu
+
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom,0px)]">
-      <div className="flex items-stretch justify-around px-1 pt-1.5">
-        {tabs.map((tab) => {
-          const active = tab.match(pathname);
+    <nav className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-md rounded-[1.75rem] border border-white/70 bg-white/85 shadow-[0_10px_30px_-6px_rgba(80,50,0,0.25),0_2px_8px_rgba(15,23,42,0.06)] ring-1 ring-[#503200]/5 backdrop-blur-xl lg:hidden">
+      <div className="relative flex items-stretch justify-around p-1.5">
+        <span
+          aria-hidden
+          className={`absolute inset-y-1.5 left-1.5 rounded-[1.375rem] bg-[#503200]/10 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none ${
+            pillIndex < 0 ? "opacity-0" : "opacity-100"
+          }`}
+          style={{
+            width: `calc((100% - 0.75rem) / ${slots})`,
+            transform: `translateX(${Math.max(pillIndex, 0) * 100}%)`,
+          }}
+        />
+        {tabs.map((tab, index) => {
+          const active = index === pillIndex;
           return (
             <Link
               key={tab.href}
               href={tab.href}
-              className="flex flex-1 flex-col items-center gap-0.5 py-2 px-1"
+              onClick={() => setTapped({ from: pathname, index })}
+              aria-current={tab.match(pathname) ? "page" : undefined}
+              className="relative flex flex-1 flex-col items-center gap-0.5 rounded-[1.375rem] px-1 py-1.5 transition-transform active:scale-95"
             >
-              <span className={`relative p-1.5 rounded-xl transition-colors ${active ? "bg-[#503200]/10" : ""}`}>
+              <span className="relative p-1">
                 {tab.icon}
                 {tab.badge && (
-                  <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                  <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
                 )}
               </span>
-              <span className={`text-[10px] font-semibold ${active ? "text-[#503200]" : "text-slate-400"}`}>
+              <span className={`text-[10px] font-semibold ${active ? "text-[#503200]" : "text-slate-500"}`}>
                 {tab.label}
               </span>
             </Link>
@@ -139,12 +157,12 @@ export function MobileNav({ user }: { user: { role: Role } }) {
         <button
           type="button"
           onClick={toggleMenu}
-          className="flex flex-1 flex-col items-center gap-0.5 py-2 px-1"
+          className="relative flex flex-1 flex-col items-center gap-0.5 rounded-[1.375rem] px-1 py-1.5 transition-transform active:scale-95"
         >
-          <span className="relative p-1.5 rounded-xl">
+          <span className="relative p-1">
             <MenuIcon />
           </span>
-          <span className="text-[10px] font-semibold text-slate-400">Menu</span>
+          <span className="text-[10px] font-semibold text-slate-500">Menu</span>
         </button>
       </div>
     </nav>
