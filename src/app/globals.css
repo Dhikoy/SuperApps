@@ -342,7 +342,8 @@ body {
 
 /* ── Mobile ── */
 .safe-bottom {
-  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  /* ruang untuk navbar mengambang (tinggi ±4rem + jarak 0.75rem) */
+  padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 1024px) {

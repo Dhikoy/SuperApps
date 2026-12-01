@@ -32,7 +32,7 @@ if [ -f "$PAUSE" ] && [ -n "$(find "$PAUSE" -mmin -30 2>/dev/null)" ]; then
 fi
 
 now=$(date +%s)
-status="up"; since="$now"; fails=0; restarted=0; disk_alert_day=""
+status="up"; since="$now"; fails=0; restarted=0; disk_alert_day=""; backup_alert_day=""
 # shellcheck disable=SC1090
 [ -f "$STATE" ] && source "$STATE"
 
@@ -43,6 +43,7 @@ since=$since
 fails=$fails
 restarted=$restarted
 disk_alert_day=$disk_alert_day
+backup_alert_day=$backup_alert_day
 EOF
 }
 
@@ -123,6 +124,14 @@ today=$(date +%Y-%m-%d)
 if [ -n "$disk_pct" ] && [ "$disk_pct" -ge "$DISK_WARN_PCT" ] && [ "$disk_alert_day" != "$today" ]; then
   send "⚠️ <b>SuperApps</b>: disk server terpakai ${disk_pct}%. Bersihkan backup/log lama sebelum penuh."
   disk_alert_day="$today"
+fi
+
+# Backup Google Drive: hanya dipantau setelah pernah berhasil sekali (file penanda ada)
+OFFSITE_OK="$STATE_DIR/offsite-backup.ok"
+if [ -f "$OFFSITE_OK" ] && [ -n "$(find "$OFFSITE_OK" -mmin +1560 2>/dev/null)" ] && [ "$backup_alert_day" != "$today" ]; then
+  send "⚠️ <b>SuperApps</b>: backup ke Google Drive belum berhasil lebih dari 26 jam.
+Cek di server: tail -30 /var/log/superapps-backup.log"
+  backup_alert_day="$today"
 fi
 
 save_state
