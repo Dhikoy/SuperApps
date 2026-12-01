@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
 import { getCalendarMonthForDate, MONTHS_ID } from "@/lib/period";
 import { PresensiTable } from "@/components/PresensiTable";
+import { Modal } from "@/components/ui/Modal";
 import {
   AttendanceEditModal,
   VerificationNotes,
@@ -163,6 +164,7 @@ export default function LaporanPresensiPage() {
   const [analysisVersion, setAnalysisVersion] = useState(0);
   const [reportVersion, setReportVersion] = useState(0);
   const [editing, setEditing] = useState<Attendance | null>(null);
+  const [detailOf, setDetailOf] = useState<Attendance | null>(null);
   const [role, setRole] = useState<Role | null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -547,21 +549,38 @@ export default function LaporanPresensiPage() {
                 jamKerja: att.jamKerja
                   ? { shiftName: att.jamKerja.shiftName, standardClockIn: "" }
                   : null,
-                below: att.corrections.length > 0 && (
-                  <VerificationNotes
-                    corrections={att.corrections}
-                    attendance={att}
-                    role={role}
-                    onSaved={reloadReport}
-                  />
-                ),
+                detail:
+                  att.corrections.length === 0
+                    ? undefined
+                    : att.corrections.some((c) => c.approvalStatus === "PENDING")
+                      ? "pending"
+                      : "done",
               }))}
               showLocation={false}
               embedded
               onEdit={(row) => setEditing(attendances.find((att) => att.id === row.id) ?? null)}
+              onDetail={(row) => setDetailOf(attendances.find((att) => att.id === row.id) ?? null)}
             />
           </div>
         </>
+      )}
+
+      {detailOf && (
+        <Modal
+          title="Detail Presensi"
+          subtitle={`${detailOf.user.name} · ${new Date(detailOf.date).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })}`}
+          onClose={() => setDetailOf(null)}
+        >
+          <VerificationNotes
+            corrections={detailOf.corrections}
+            attendance={detailOf}
+            role={role}
+            onSaved={() => {
+              setDetailOf(null);
+              reloadReport();
+            }}
+          />
+        </Modal>
       )}
 
       {editing && (

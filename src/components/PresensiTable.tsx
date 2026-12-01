@@ -21,6 +21,8 @@ export type PresensiRow = {
   action?: React.ReactNode;
   /** Isi tambahan di bawah baris (mis. catatan verifikasi) */
   below?: React.ReactNode;
+  /** Ada catatan verifikasi untuk tombol Detail; "pending" = masih menunggu keputusan */
+  detail?: "pending" | "done";
 };
 
 type ClockSort = "asc" | "desc" | null;
@@ -82,12 +84,14 @@ export function PresensiTable({
   showLocation = true,
   embedded = false,
   onEdit,
+  onDetail,
 }: {
   rows: PresensiRow[];
   showEmployee?: boolean;
   showLocation?: boolean;
   embedded?: boolean;
   onEdit?: (row: PresensiRow) => void;
+  onDetail?: (row: PresensiRow) => void;
 }) {
   const [clockSort, setClockSort] = useState<ClockSort>(null);
 
@@ -148,7 +152,9 @@ export function PresensiTable({
                 <td className="px-6 py-4 text-gray-600 font-mono text-xs">{att.clockOutTime ?? "-"}</td>
                 <td className="px-6 py-4 text-gray-600">
                   {att.jamKerja
-                    ? `${att.jamKerja.shiftName} (${att.jamKerja.standardClockIn})`
+                    ? att.jamKerja.standardClockIn
+                      ? `${att.jamKerja.shiftName} (${att.jamKerja.standardClockIn})`
+                      : att.jamKerja.shiftName
                     : "-"}
                 </td>
                 <td className="px-6 py-4">
@@ -177,14 +183,31 @@ export function PresensiTable({
                 </td>
                 {onEdit && (
                   <td className="px-6 py-4">
-                    <button
-                      type="button"
-                      onClick={() => onEdit(att)}
-                      aria-label={`Edit presensi ${att.user.name}`}
-                      className="text-xs font-medium text-[#503200] hover:underline"
-                    >
-                      Edit
-                    </button>
+                    <div className="flex items-center gap-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => onEdit(att)}
+                        aria-label={`Edit presensi ${att.user.name}`}
+                        className="text-xs font-medium text-[#503200] hover:underline"
+                      >
+                        Edit
+                      </button>
+                      {onDetail && att.detail && (
+                        <button
+                          type="button"
+                          onClick={() => onDetail(att)}
+                          aria-label={`Detail verifikasi ${att.user.name}${att.detail === "pending" ? ", menunggu keputusan" : ""}`}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors ${
+                            att.detail === "pending"
+                              ? "bg-amber-50 text-amber-800 ring-amber-300 hover:bg-amber-100"
+                              : "bg-slate-50 text-slate-700 ring-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          {att.detail === "pending" && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
+                          Detail
+                        </button>
+                      )}
+                    </div>
                   </td>
                 )}
               </tr>
