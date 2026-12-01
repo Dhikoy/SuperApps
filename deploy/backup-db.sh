@@ -37,3 +37,6 @@ gzip -f "$DEST"
 echo "Backup OK: ${DEST}.gz"
 find "$BACKUP_DIR" -name "superapps_*.db.gz" -mtime +"$KEEP_DAYS" -delete
 echo "Cleanup backup > ${KEEP_DAYS} hari selesai"
+
+# Salinan ke luar server (Google Drive) — dilewati bila belum dipasang
+bash "$APP_DIR/deploy/backup-offsite.sh" || echo "WARN: backup offsite gagal — cek pesan di atas"
