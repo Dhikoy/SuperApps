@@ -108,31 +108,35 @@ Kalau ada yang salah: `tar xzf /root/sebelum-git-*.tgz -C /var/www/superappsBCI`
 
 ---
 
-## Langkah 6: Kunci SSH untuk GitHub Actions, GitHub → VPS (VPS)
+## Langkah 6: Kunci SSH untuk GitHub Actions, GitHub → VPS
 
-**6a. Buat kunci, lalu batasi supaya hanya bisa menjalankan skrip deploy**
+Repo ini milik akun pribadi **Dhikoy**, dan hanya pemilik repo yang bisa mengisi Secrets. Karena itu kuncinya dibuat di laptop Dhikoy: kunci privat langsung masuk ke Secret GitHub dan tidak pernah dikirim ke siapa pun.
+
+**6a. Dhikoy: buat kunci (PowerShell di laptop Dhikoy)**
+```powershell
+ssh-keygen -t ed25519 -f $HOME\gh-actions-superapps -C github-actions
+```
+Saat ditanya passphrase, tekan Enter dua kali (dikosongkan).
+
+**6b. Dhikoy: kirim kunci PUBLIK ke yang memegang VPS**
+```powershell
+Get-Content $HOME\gh-actions-superapps.pub
+```
+Satu baris `ssh-ed25519 ... github-actions`. Kunci publik aman dikirim lewat chat.
+
+**6c. Pemegang VPS: pasang kunci publik dengan batasan "hanya boleh menjalankan skrip deploy"**
 ```bash
-ssh-keygen -t ed25519 -f /root/gh-actions-key -N "" -C "github-actions"
-echo "command=\"bash /var/www/superappsBCI/deploy/github-deploy.sh\",restrict $(cat /root/gh-actions-key.pub)" >> /root/.ssh/authorized_keys
+read -p "Tempel kunci publik dari Dhikoy lalu Enter: " PUBKEY
+echo "command=\"bash /var/www/superappsBCI/deploy/github-deploy.sh\",restrict $PUBKEY" >> /root/.ssh/authorized_keys
 tail -1 /root/.ssh/authorized_keys
 ```
 ✔ Baris terakhir harus diawali `command="bash /var/www/superappsBCI/deploy/github-deploy.sh",restrict ssh-ed25519 ...`
 
-**6b. Tampilkan kunci privat** (untuk Secret `VPS_SSH_KEY` di langkah 7)
-```bash
-cat /root/gh-actions-key
+**6d. Dhikoy: salin kunci PRIVAT ke clipboard** (untuk Secret `VPS_SSH_KEY` di langkah 7)
+```powershell
+Get-Content $HOME\gh-actions-superapps -Raw | Set-Clipboard
 ```
-Salin **semuanya**, dari `-----BEGIN OPENSSH PRIVATE KEY-----` sampai `-----END OPENSSH PRIVATE KEY-----`.
-
-**6c. Tampilkan sidik jari server** (untuk Secret `VPS_KNOWN_HOSTS`)
-```bash
-echo "31.97.187.110 $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
-```
-
-**6d. Setelah kedua Secret tersimpan di GitHub (langkah 7), hapus file kunci dari server**
-```bash
-rm /root/gh-actions-key /root/gh-actions-key.pub
-```
+Setelah Secret tersimpan, hapus file kuncinya dari laptop: `Remove-Item $HOME\gh-actions-superapps, $HOME\gh-actions-superapps.pub`
 
 > Kunci privat ini setara kunci pintu. Jangan tempel di chat, email, atau dokumen mana pun selain kolom Secret GitHub.
 
@@ -147,8 +151,8 @@ Buka repo, lalu *Settings → Secrets and variables → Actions*.
 | Name | Isi |
 |---|---|
 | `VPS_HOST` | `31.97.187.110` |
-| `VPS_SSH_KEY` | Hasil langkah 6b (seluruh blok) |
-| `VPS_KNOWN_HOSTS` | Hasil langkah 6c (satu baris) |
+| `VPS_SSH_KEY` | Hasil langkah 6d (tempel dari clipboard, seluruh blok BEGIN…END) |
+| `VPS_KNOWN_HOSTS` | `31.97.187.110 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOQ4QiyAsRbhpnbQHJ2KqqzUwiPCPfwCnrdsxjWHcOBH` |
 
 **Tab Variables**, *New repository variable*:
 
@@ -156,7 +160,7 @@ Buka repo, lalu *Settings → Secrets and variables → Actions*.
 |---|---|
 | `DEPLOY_ENABLED` | `true` |
 
-Lalu jalankan langkah 6d.
+Isi `DEPLOY_ENABLED` **paling akhir**, setelah langkah 5 dan 6c di VPS selesai.
 
 Disarankan juga melindungi branch: *Settings → Branches → Add branch ruleset* untuk `main`. Aktifkan "Require a pull request before merging" dan "Require status checks to pass", lalu pilih **Tes & build**.
 
