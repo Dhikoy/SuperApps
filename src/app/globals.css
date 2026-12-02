@@ -289,6 +289,31 @@ body {
   animation: fade-in 0.35s ease-out;
 }
 
+/* Splash sudah pernah tampil di sesi ini: sembunyikan sebelum React jalan (tanpa kedip gelap) */
+html[data-splash="off"] .app-splash {
+  display: none;
+}
+
+/* Splash versi ringan (HP lemah / PWA): logo emas lewat mask CSS, tanpa WebGL */
+.app-splash-lite {
+  background-color: #f2cf7a;
+  -webkit-mask: url("/logo-bci.png") center / contain no-repeat;
+  mask: url("/logo-bci.png") center / contain no-repeat;
+  filter: drop-shadow(0 0 18px rgba(242, 207, 122, 0.35));
+  animation: splash-lite-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes splash-lite-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Teks di bawah logo splash: muncul saat kaca melepas logo */
+.login-splash-tagline {
+  opacity: 0;
+  animation: fade-in 0.8s ease-out forwards;
+}
+
 .mirror {
   transform: scaleX(-1);
 }

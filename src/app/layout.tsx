@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { PwaRegister } from "@/components/PwaRegister";
+import { AppSplash, SPLASH_DECIDE_SCRIPT } from "@/components/AppSplash";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -38,9 +39,14 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="id" className={`${jakarta.variable} h-full antialiased`}>
+    // data-splash diisi skrip di <head> sebelum React jalan
+    <html lang="id" className={`${jakarta.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_DECIDE_SCRIPT }} />
+      </head>
       <body className="min-h-full bg-app text-slate-900">
         {children}
+        <AppSplash />
         <PwaRegister />
       </body>
     </html>
