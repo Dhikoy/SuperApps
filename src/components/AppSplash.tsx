@@ -14,18 +14,16 @@ const LOAD_MS = 300;
 const REVEAL_SECONDS = 3.5;
 
 type Mode = "full" | "short";
-const MODES: Record<Mode, { speed: number; holdMs: number; liteMs: number }> = {
-  full: { speed: 1, holdMs: 700, liteMs: 2000 }, // belum login: diputar utuh
-  short: { speed: 2.4, holdMs: 250, liteMs: 1100 }, // sudah login: sekilas saja
+const MODES: Record<Mode, { speed: number; holdMs: number }> = {
+  full: { speed: 1, holdMs: 700 }, // belum login: diputar utuh
+  short: { speed: 2.4, holdMs: 250 }, // sudah login: sekilas saja
 };
 
 /**
- * Dijalankan di <head> sebelum halaman tergambar (sekali per sesi tab), lewat atribut di <html>:
- * - data-splash: off | full (belum login) | short (sudah login)
- * - data-splash-lite: tanpa WebGL — HP lemah (≤4 inti / RAM ≤3 GB / hemat data) atau PWA yang sudah login
- * ?splash=lite di alamat memaksa versi ringan (untuk uji & demo).
+ * Dijalankan di <head> sebelum halaman tergambar (sekali per sesi tab), lewat html[data-splash]:
+ * off | full (belum login) | short (sudah login). Efek kaca dipakai di semua perangkat.
  */
-export const SPLASH_DECIDE_SCRIPT = `(function(){var d=document.documentElement;try{var k='bci-splash-seen',n=navigator,force=location.search.indexOf('splash=lite')>=0;var seen=sessionStorage.getItem(k)==='1'&&!force;var calm=matchMedia('(prefers-reduced-motion: reduce)').matches;sessionStorage.setItem(k,'1');var p=location.pathname;var mode=(seen||calm)?'off':(p.indexOf('/login')===0||p.indexOf('/lupa-password')===0?'full':'short');var weak=(n.hardwareConcurrency||8)<=4||(n.deviceMemory||8)<=3||!!(n.connection&&n.connection.saveData);var app=matchMedia('(display-mode: standalone)').matches||n.standalone===true;d.dataset.splash=mode;if(mode!=='off'&&(force||weak||(app&&mode==='short')))d.dataset.splashLite='1';}catch(e){d.dataset.splash='off';}})();`;
+export const SPLASH_DECIDE_SCRIPT = `(function(){var d=document.documentElement;try{var k='bci-splash-seen';var seen=sessionStorage.getItem(k)==='1';var calm=matchMedia('(prefers-reduced-motion: reduce)').matches;sessionStorage.setItem(k,'1');var p=location.pathname;d.dataset.splash=(seen||calm)?'off':(p.indexOf('/login')===0||p.indexOf('/lupa-password')===0?'full':'short');}catch(e){d.dataset.splash='off';}})();`;
 
 /** Animasi logo saat web dibuka; utuh sebelum login, singkat bila sudah login. Bisa dilewati. */
 export function AppSplash() {
@@ -39,25 +37,17 @@ export function AppSplash() {
   }, []);
 
   useEffect(() => {
-    const { splash, splashLite } = document.documentElement.dataset;
+    const { splash } = document.documentElement.dataset;
     const timers: ReturnType<typeof setTimeout>[] = [];
     if (splash !== "full" && splash !== "short") {
       timers.push(setTimeout(() => setPhase("done"), 0));
     } else {
-      const isLite = splashLite === "1";
-      const { speed, holdMs, liteMs } = MODES[splash];
-      if (!isLite) {
-        loadGlass()
-          .then((component) => setGlass(() => component))
-          .catch(() => setLite(true)); // gagal unduh: tampilkan versi ringan
-      }
-      timers.push(
-        setTimeout(() => {
-          setLite(isLite);
-          setMode(splash);
-        }, 0)
-      );
-      timers.push(setTimeout(leave, isLite ? liteMs : LOAD_MS + (REVEAL_SECONDS / speed) * 1000 + holdMs));
+      const { speed, holdMs } = MODES[splash];
+      loadGlass()
+        .then((component) => setGlass(() => component))
+        .catch(() => setLite(true)); // gagal unduh: logo fade sebagai cadangan
+      timers.push(setTimeout(() => setMode(splash), 0));
+      timers.push(setTimeout(leave, LOAD_MS + (REVEAL_SECONDS / speed) * 1000 + holdMs));
     }
 
     const onKey = (e: KeyboardEvent) => {

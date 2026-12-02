@@ -42,19 +42,10 @@ async function main() {
       },
     });
 
+    // Sudah ada: jangan disentuh. Skrip ini jalan di setiap deploy; menimpa di sini akan membatalkan
+    // perubahan radius / titik / status aktif yang dibuat HRD lewat aplikasi.
     if (existing) {
-      const updated = await prisma.officeLocation.update({
-        where: { id: existing.id },
-        data: {
-          name: office.name,
-          address: office.address,
-          latitude: office.latitude,
-          longitude: office.longitude,
-          radiusMeters: office.radiusMeters,
-          isActive: true,
-        },
-      });
-      console.log(`UPDATED ${updated.name} (${updated.latitude}, ${updated.longitude}, r=${updated.radiusMeters}m)`);
+      console.log(`SKIP ${existing.name} sudah ada (${existing.latitude}, ${existing.longitude}, r=${existing.radiusMeters}m)`);
       continue;
     }
 
