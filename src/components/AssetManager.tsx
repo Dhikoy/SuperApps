@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { AssetTransferPanel } from "@/components/AssetTransferPanel";
+import { Modal } from "@/components/ui/Modal";
 import { printAssetLabels } from "@/lib/print-asset-labels";
 import { assetCodePrefix, formatAssetCode, nextAssetSeq } from "@/lib/asset-code";
 import {
@@ -180,6 +181,181 @@ function conditionChoices(current: string) {
   return [...new Set([...CONDITIONS, current].filter(Boolean))];
 }
 
+function Icon({ d }: { d: string }) {
+  return (
+    <svg aria-hidden className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+    </svg>
+  );
+}
+
+const ICONS = {
+  edit: "M15.232 5.232l3.536 3.536M4 20h4L18.5 9.5a2.5 2.5 0 00-3.536-3.536L4.5 16.5 4 20z",
+  print: "M6 9V4h12v5M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M7 14h10v6H7z",
+  trash: "M19 7l-1 12a2 2 0 01-2 2H8a2 2 0 01-2-2L5 7m5 4v6m4-6v6M9 7V4h6v3M4 7h16",
+  download: "M12 4v11m0 0l-4-4m4 4l4-4M5 20h14",
+  transfer: "M7 7h11l-3-3m3 13H6l3 3",
+  plus: "M12 5v14M5 12h14",
+};
+
+const ROW_ACTION = "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition-colors";
+
+function Field({
+  label,
+  required = false,
+  wide = false,
+  hint,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  wide?: boolean;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={`block text-xs font-medium text-slate-600 ${wide ? "sm:col-span-2" : ""}`}>
+      {label}
+      {required && <span className="text-red-600"> *</span>}
+      <div className="mt-1">{children}</div>
+      {hint && <span className="mt-1 block text-[11px] font-normal text-slate-400">{hint}</span>}
+    </label>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="space-y-3">
+      <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#503200]">{title}</legend>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
+/** Isi form aset — dipakai popup Tambah dan Edit */
+function AssetFields({
+  value,
+  onChange,
+  employees,
+  offices,
+  codeInput,
+  conditions,
+  photo,
+}: {
+  value: AssetForm;
+  onChange: (next: AssetForm) => void;
+  employees: Employee[];
+  offices: string[];
+  codeInput: React.ReactNode;
+  conditions: string[];
+  photo: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-5">
+      <Section title="Identitas barang">
+        <Field label="Nama barang" required wide>
+          <input
+            value={value.laptop}
+            onChange={(e) => onChange({ ...value, laptop: e.target.value })}
+            className="input-field"
+            placeholder="Laptop Lenovo ThinkPad, Kursi kerja, dll."
+            required
+            autoFocus
+          />
+        </Field>
+        <Field label="Kode / serial" required>
+          {codeInput}
+        </Field>
+        <Field label="Jenis inventaris">
+          <input
+            value={value.category}
+            onChange={(e) => onChange({ ...value, category: e.target.value })}
+            className="input-field"
+            list="asset-categories"
+          />
+          <datalist id="asset-categories">
+            <option value="Asset Kantor" />
+            <option value="Asset Ruko" />
+          </datalist>
+        </Field>
+        <Field label="Spesifikasi" wide>
+          <input
+            value={value.specification}
+            onChange={(e) => onChange({ ...value, specification: e.target.value })}
+            className="input-field"
+            placeholder="Core i5, RAM 8 GB, warna hitam, dll."
+          />
+        </Field>
+      </Section>
+
+      <Section title="Jumlah & kondisi">
+        <Field label="Jumlah" required>
+          <input
+            type="number"
+            min={1}
+            value={value.quantity}
+            onChange={(e) => onChange({ ...value, quantity: e.target.value })}
+            className="input-field"
+            required
+          />
+        </Field>
+        <Field label="Kondisi" required>
+          <input
+            value={value.condition}
+            onChange={(e) => onChange({ ...value, condition: e.target.value })}
+            className="input-field"
+            list="asset-conditions"
+            required
+          />
+          <datalist id="asset-conditions">
+            {conditions.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </Field>
+      </Section>
+
+      <Section title="Lokasi & penanggung jawab">
+        <Field label="Lokasi" required hint="Pilih kantor, atau nama karyawan bila barang dibawa">
+          <LocationSelect
+            warehouse={value.warehouse}
+            employees={employees}
+            offices={offices}
+            onChange={(next) => onChange({ ...value, ...next })}
+          />
+        </Field>
+        <Field label="Penanggung jawab (PIC)">
+          <select
+            value={value.userId}
+            onChange={(e) => onChange({ ...value, userId: e.target.value })}
+            className="input-field"
+          >
+            <option value="">Belum ditugaskan</option>
+            {employees.map((emp) => (
+              <option key={emp.nik} value={emp.nik}>
+                {emp.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Kebutuhan / pemakaian" wide>
+          <input
+            value={value.usageNote}
+            onChange={(e) => onChange({ ...value, usageNote: e.target.value })}
+            className="input-field"
+            placeholder="Untuk operasional tim marketing, dll."
+          />
+        </Field>
+      </Section>
+
+      <fieldset>
+        <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#503200]">Foto barang</legend>
+        {photo}
+      </fieldset>
+    </div>
+  );
+}
+
 export function AssetManager({ canManage }: { canManage: boolean }) {
   const { showToast } = useToast();
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -200,6 +376,8 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
   const [filterCondition, setFilterCondition] = useState("");
   const [filterAssignment, setFilterAssignment] = useState("");
   const [filterWarehouse, setFilterWarehouse] = useState("");
+
+  const editingAsset = editingId ? assets.find((asset) => asset.id === editingId) ?? null : null;
 
   const filterFn = useCallback((row: Asset, q: string) => matchPhysicalAsset(row, q), []);
 
@@ -360,9 +538,13 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
       }
     }
     showToast("Aset diperbarui", "success");
+    closeEdit();
+    load();
+  }
+
+  function closeEdit() {
     setEditingId(null);
     setEditPhoto(null);
-    load();
   }
 
   async function handleDelete(id: string) {
@@ -373,6 +555,7 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
       return;
     }
     showToast("Aset dihapus", "success");
+    if (editingId === id) closeEdit();
     load();
   }
 
@@ -495,30 +678,40 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
             </>
           }
           actions={
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={exportXls} disabled={exporting} className="btn-secondary text-xs px-3 py-1.5 disabled:opacity-60">
-                {exporting ? "Mengekspor..." : "Export XLS"}
-              </button>
-              <button type="button" onClick={printFiltered} className="btn-secondary text-xs px-3 py-1.5">
-                Cetak label
-              </button>
-              {canManage && (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Keluaran: membaca data yang sedang tampil */}
+              <div role="group" aria-label="Keluaran data" className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowTransfer((open) => !open)}
-                  className="btn-secondary text-xs px-3 py-1.5"
+                  onClick={exportXls}
+                  disabled={exporting}
+                  className="btn-secondary gap-1.5 !px-3 !py-1.5 text-xs disabled:opacity-60"
                 >
-                  {showTransfer ? "Tutup transfer" : "Transfer aset"}
+                  <Icon d={ICONS.download} />
+                  {exporting ? "Mengekspor..." : "Export XLS"}
                 </button>
-              )}
+                <button type="button" onClick={printFiltered} className="btn-secondary gap-1.5 !px-3 !py-1.5 text-xs">
+                  <Icon d={ICONS.print} />
+                  Cetak label
+                </button>
+              </div>
+              {/* Kelola: mengubah data */}
               {canManage && (
-                <button
-                  type="button"
-                  onClick={() => setShowAdd((v) => !v)}
-                  className="btn-primary text-xs px-3 py-1.5"
-                >
-                  {showAdd ? "Tutup form" : "+ Tambah aset"}
-                </button>
+                <div role="group" aria-label="Kelola aset" className="flex flex-wrap gap-2 sm:border-l sm:border-slate-200 sm:pl-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowTransfer((open) => !open)}
+                    aria-expanded={showTransfer}
+                    className="btn-secondary gap-1.5 !px-3 !py-1.5 text-xs"
+                  >
+                    <Icon d={ICONS.transfer} />
+                    {showTransfer ? "Tutup transfer" : "Transfer aset"}
+                  </button>
+                  <button type="button" onClick={() => setShowAdd(true)} className="btn-primary gap-1.5 !px-3 !py-1.5 text-xs">
+                    <Icon d={ICONS.plus} />
+                    Tambah aset
+                  </button>
+                </div>
               )}
             </div>
           }
@@ -535,120 +728,124 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
         )}
 
         {canManage && showAdd && (
-          <form
-            onSubmit={handleSubmit}
-            className="border-b border-slate-200 bg-slate-50/80 px-4 py-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
-          >
-            <input
-              placeholder="Nama barang *"
-              value={form.laptop}
-              onChange={(e) => setForm({ ...form, laptop: e.target.value })}
-              className="input-field"
-              required
-            />
-            <div className="relative">
-              <input
-                placeholder="Kode / serial *"
-                title="Otomatis mengikuti lokasi kantor; boleh diubah manual"
-                value={shownCode}
-                onChange={(e) => {
-                  setCodeTouched(true);
-                  setForm({ ...form, serialNumber: e.target.value });
-                }}
-                className="input-field w-full pr-20 font-mono"
-                required
+          <Modal wide title="Tambah Aset" subtitle="Kolom bertanda * wajib diisi" onClose={() => setShowAdd(false)}>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <AssetFields
+                value={form}
+                onChange={setForm}
+                employees={employees}
+                offices={offices}
+                conditions={CONDITIONS}
+                codeInput={
+                  <div className="relative">
+                    <input
+                      title="Otomatis mengikuti lokasi kantor; boleh diubah manual"
+                      value={shownCode}
+                      onChange={(e) => {
+                        setCodeTouched(true);
+                        setForm({ ...form, serialNumber: e.target.value });
+                      }}
+                      className="input-field w-full pr-20 font-mono"
+                      required
+                    />
+                    {codeTouched ? (
+                      <button
+                        type="button"
+                        onClick={() => setCodeTouched(false)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-medium text-orange-700"
+                      >
+                        Otomatis
+                      </button>
+                    ) : (
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                        otomatis
+                      </span>
+                    )}
+                  </div>
+                }
+                photo={
+                  <PhotoPicker
+                    file={addPhoto}
+                    inputKey={addPhotoKey}
+                    onChange={(file) => {
+                      if (file && file.size > 5 * 1024 * 1024) {
+                        showToast("Foto maksimal 5 MB", "error");
+                        setAddPhotoKey((key) => key + 1);
+                        return;
+                      }
+                      setAddPhoto(file);
+                    }}
+                  />
+                }
               />
-              {codeTouched ? (
+              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                <button type="submit" className="btn-primary">
+                  Simpan aset
+                </button>
+                <button type="button" onClick={() => setShowAdd(false)} className="btn-secondary">
+                  Batal
+                </button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {canManage && editingAsset && (
+          <Modal
+            wide
+            title="Edit Aset"
+            subtitle={`${editingAsset.laptop} · ${editingAsset.serialNumber}`}
+            onClose={closeEdit}
+          >
+            <form onSubmit={handleUpdate} className="space-y-5">
+              <AssetFields
+                value={editForm}
+                onChange={setEditForm}
+                employees={employees}
+                offices={offices}
+                conditions={conditionChoices(editForm.condition)}
+                codeInput={
+                  <input
+                    value={editForm.serialNumber}
+                    onChange={(e) => setEditForm({ ...editForm, serialNumber: e.target.value })}
+                    className="input-field font-mono"
+                    required
+                  />
+                }
+                photo={
+                  <PhotoPicker
+                    file={editPhoto}
+                    inputKey={editPhotoKey}
+                    currentSrc={editingAsset.photoPath ? `/api/asset-photos/${editingAsset.photoPath}` : null}
+                    onChange={(file) => {
+                      if (file && file.size > 5 * 1024 * 1024) {
+                        showToast("Foto maksimal 5 MB", "error");
+                        setEditPhotoKey((key) => key + 1);
+                        return;
+                      }
+                      setEditPhoto(file);
+                    }}
+                  />
+                }
+              />
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+                <button type="submit" className="btn-primary">
+                  Simpan perubahan
+                </button>
+                <button type="button" onClick={closeEdit} className="btn-secondary">
+                  Batal
+                </button>
                 <button
                   type="button"
-                  onClick={() => setCodeTouched(false)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-medium text-orange-700"
+                  onClick={() => void handleDelete(editingAsset.id)}
+                  className={`${ROW_ACTION} text-red-700 ring-red-200 hover:bg-red-50 sm:ml-auto`}
                 >
-                  Otomatis
+                  <Icon d={ICONS.trash} />
+                  Hapus aset
                 </button>
-              ) : (
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">otomatis</span>
-              )}
-            </div>
-            <input
-              placeholder="Spesifikasi"
-              value={form.specification}
-              onChange={(e) => setForm({ ...form, specification: e.target.value })}
-              className="input-field"
-            />
-            <input
-              type="number"
-              min={1}
-              placeholder="Jumlah *"
-              value={form.quantity}
-              onChange={(e) => setForm({ ...form, quantity: e.target.value })}
-              className="input-field"
-              required
-            />
-            <input
-              placeholder="Jenis inventaris"
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-              className="input-field"
-              list="asset-categories"
-            />
-            <datalist id="asset-categories">
-              <option value="Asset Kantor" />
-              <option value="Asset Ruko" />
-            </datalist>
-            <input
-              placeholder="Kondisi *"
-              value={form.condition}
-              onChange={(e) => setForm({ ...form, condition: e.target.value })}
-              className="input-field"
-              list="asset-conditions"
-              required
-            />
-            <datalist id="asset-conditions">
-              {CONDITIONS.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-            <LocationSelect
-              warehouse={form.warehouse}
-              employees={employees}
-              offices={offices}
-              onChange={(next) => setForm({ ...form, ...next })}
-            />
-            <input
-              placeholder="Kebutuhan / pemakaian"
-              value={form.usageNote}
-              onChange={(e) => setForm({ ...form, usageNote: e.target.value })}
-              className="input-field"
-            />
-            <select
-              value={form.userId}
-              onChange={(e) => setForm({ ...form, userId: e.target.value })}
-              className="input-field"
-            >
-              <option value="">Belum ditugaskan</option>
-              {employees.map((e) => (
-                <option key={e.nik} value={e.nik}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
-            <PhotoPicker
-              file={addPhoto}
-              inputKey={addPhotoKey}
-              onChange={(file) => {
-                if (file && file.size > 5 * 1024 * 1024) {
-                  showToast("Foto maksimal 5 MB", "error");
-                  setAddPhotoKey((key) => key + 1);
-                  return;
-                }
-                setAddPhoto(file);
-              }}
-            />
-            <button type="submit" className="btn-primary">
-              Simpan
-            </button>
-          </form>
+              </div>
+            </form>
+          </Modal>
         )}
 
         <div className="overflow-x-auto">
@@ -663,138 +860,25 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
                 <th className="px-4 py-2.5 font-semibold">Kondisi</th>
                 <th className="px-4 py-2.5 font-semibold">Lokasi</th>
                 <th className="px-4 py-2.5 font-semibold">Pemakaian</th>
-                <th className="px-4 py-2.5 font-semibold">Label</th>
-                {canManage && <th className="px-4 py-2.5 font-semibold w-28"></th>}
+                <th className="px-4 py-2.5 font-semibold">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={canManage ? 10 : 9} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
                     Memuat data...
                   </td>
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={canManage ? 10 : 9} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
                     Tidak ada data
                   </td>
                 </tr>
               ) : (
                 pageRows.map((asset, i) =>
-                  editingId === asset.id ? (
-                    <tr key={asset.id} className="bg-amber-50/60">
-                      <td colSpan={canManage ? 10 : 9} className="px-4 py-3">
-                        <form onSubmit={handleUpdate} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                          <input
-                            value={editForm.laptop}
-                            onChange={(e) => setEditForm({ ...editForm, laptop: e.target.value })}
-                            className="input-field"
-                            placeholder="Nama barang"
-                            required
-                          />
-                          <input
-                            value={editForm.serialNumber}
-                            onChange={(e) => setEditForm({ ...editForm, serialNumber: e.target.value })}
-                            className="input-field"
-                            placeholder="Kode"
-                            required
-                          />
-                          <input
-                            value={editForm.specification}
-                            onChange={(e) => setEditForm({ ...editForm, specification: e.target.value })}
-                            className="input-field"
-                            placeholder="Spesifikasi"
-                          />
-                          <input
-                            type="number"
-                            min={1}
-                            value={editForm.quantity}
-                            onChange={(e) => setEditForm({ ...editForm, quantity: e.target.value })}
-                            className="input-field"
-                            placeholder="Jumlah"
-                            required
-                          />
-                          <input
-                            value={editForm.category}
-                            onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
-                            className="input-field"
-                            placeholder="Jenis"
-                            list="asset-categories"
-                          />
-                          <input
-                            value={editForm.condition}
-                            onChange={(e) => setEditForm({ ...editForm, condition: e.target.value })}
-                            className="input-field"
-                            placeholder="Kondisi"
-                            list="asset-conditions-edit"
-                            required
-                          />
-                          <datalist id="asset-conditions-edit">
-                            {conditionChoices(editForm.condition).map((c) => (
-                              <option key={c} value={c} />
-                            ))}
-                          </datalist>
-                          <LocationSelect
-                            warehouse={editForm.warehouse}
-                            employees={employees}
-                            offices={offices}
-                            onChange={(next) => setEditForm({ ...editForm, ...next })}
-                          />
-                          <input
-                            value={editForm.usageNote}
-                            onChange={(e) => setEditForm({ ...editForm, usageNote: e.target.value })}
-                            className="input-field"
-                            placeholder="Pemakaian"
-                          />
-                          <select
-                            value={editForm.userId}
-                            onChange={(e) => setEditForm({ ...editForm, userId: e.target.value })}
-                            className="input-field"
-                          >
-                            <option value="">Belum ditugaskan</option>
-                            {employees.map((emp) => (
-                              <option key={emp.nik} value={emp.nik}>
-                                {emp.name}
-                              </option>
-                            ))}
-                          </select>
-                          <div className="flex gap-2 sm:col-span-2">
-                            <PhotoPicker
-                              file={editPhoto}
-                              inputKey={editPhotoKey}
-                              currentSrc={
-                                pageRows.find((row) => row.id === editingId)?.photoPath
-                                  ? `/api/asset-photos/${pageRows.find((row) => row.id === editingId)?.photoPath}`
-                                  : null
-                              }
-                              onChange={(file) => {
-                                if (file && file.size > 5 * 1024 * 1024) {
-                                  showToast("Foto maksimal 5 MB", "error");
-                                  setEditPhotoKey((key) => key + 1);
-                                  return;
-                                }
-                                setEditPhoto(file);
-                              }}
-                            />
-                            <button type="submit" className="btn-primary text-xs px-2 py-1.5 flex-1">
-                              Simpan
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingId(null);
-                                setEditPhoto(null);
-                              }}
-                              className="btn-secondary text-xs px-2 py-1.5"
-                            >
-                              Batal
-                            </button>
-                          </div>
-                        </form>
-                      </td>
-                    </tr>
-                  ) : (
+                  (
                     <tr key={asset.id} className={i % 2 === 0 ? "bg-white" : "bg-slate-50/80"}>
                       <td className="px-4 py-2.5 border-t border-slate-100">
                         {asset.photoPath ? (
@@ -822,32 +906,40 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
                         )}
                       </td>
                       <td className="px-4 py-2.5 border-t border-slate-100">
-                        <button
-                          type="button"
-                          onClick={() => printOne(asset)}
-                          className="text-xs text-slate-700 font-medium"
-                        >
-                          Cetak
-                        </button>
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() => startEdit(asset)}
+                              aria-label={`Edit ${asset.laptop}`}
+                              className={`${ROW_ACTION} bg-[#fdf6e8] text-[#503200] ring-[#e8dfd0] hover:bg-[#f7c200]/20`}
+                            >
+                              <Icon d={ICONS.edit} />
+                              Edit
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => printOne(asset)}
+                            aria-label={`Cetak label ${asset.laptop}`}
+                            className={`${ROW_ACTION} bg-white text-slate-700 ring-slate-200 hover:bg-slate-50`}
+                          >
+                            <Icon d={ICONS.print} />
+                            Cetak
+                          </button>
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(asset.id)}
+                              aria-label={`Hapus ${asset.laptop}`}
+                              title="Hapus"
+                              className={`${ROW_ACTION} !px-2 text-red-600 ring-red-200 hover:bg-red-50`}
+                            >
+                              <Icon d={ICONS.trash} />
+                            </button>
+                          )}
+                        </div>
                       </td>
-                      {canManage && (
-                        <td className="px-4 py-2.5 border-t border-slate-100 space-x-2 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(asset)}
-                            className="text-xs text-blue-600 font-medium"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(asset.id)}
-                            className="text-xs text-red-600 font-medium"
-                          >
-                            Hapus
-                          </button>
-                        </td>
-                      )}
                     </tr>
                   )
                 )
