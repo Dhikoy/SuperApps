@@ -79,7 +79,12 @@ export async function resetPassword(userId: string, code: string, newPassword: s
     if (claimed.count === 0) return false;
     await tx.user.update({
       where: { nik: user.nik },
-      data: { password, mustChangePassword: false, passwordResetRequestedAt: null },
+      data: {
+        password,
+        mustChangePassword: false,
+        passwordResetRequestedAt: null,
+        sessionVersion: { increment: 1 },
+      },
     });
     return true;
   });
@@ -102,23 +107,55 @@ export async function resetPassword(userId: string, code: string, newPassword: s
   return true;
 }
 
-/** Reset oleh HRD / Super Admin — password yang mereka tentukan wajib diganti saat login. */
-export async function resetPasswordByAdmin(
-  actor: { nik: string; name: string; role: Role },
-  nik: string,
-  newPassword: unknown
-): Promise<{ ok: true } | { error: string; status: 400 | 403 | 404 }> {
-  if (!canEditEmployeeProfile(actor.role)) return { error: "Hanya HRD / Super Admin", status: 403 };
-  if (actor.nik === nik) return { error: "Ganti password sendiri lewat Profil", status: 400 };
+type Actor = { nik: string; name: string; role: Role };
+type AdminError = { error: string; status: 400 | 403 | 404 };
+
+/** Akun dengan akses setingkat ini hanya boleh direset / dikeluarkan oleh Super Admin. */
+const SUPER_ADMIN_ONLY_TARGETS: Role[] = ["SUPER_ADMIN", "ADMIN", "DIREKSI", "KEUANGAN"];
+
+async function findManagedTarget(actor: Actor, nik: string, selfMessage: string) {
+  if (!canEditEmployeeProfile(actor.role)) return { error: "Hanya HRD / Super Admin", status: 403 } as AdminError;
+  if (actor.nik === nik) return { error: selfMessage, status: 400 } as AdminError;
 
   const target = await prisma.user.findUnique({
     where: { nik },
-    select: { role: true, userId: true, telegramChatId: true },
+    select: { role: true, userId: true, name: true, telegramChatId: true },
   });
-  if (!target) return { error: "Karyawan tidak ditemukan", status: 404 };
+  if (!target) return { error: "Karyawan tidak ditemukan", status: 404 } as AdminError;
   if (!canManageUser(actor.role, target.role)) {
-    return { error: "Tidak bisa mengubah karyawan ini", status: 403 };
+    return { error: "Tidak bisa mengubah karyawan ini", status: 403 } as AdminError;
   }
+  if (actor.role !== "SUPER_ADMIN" && SUPER_ADMIN_ONLY_TARGETS.includes(target.role)) {
+    return { error: "Akun Admin, Direksi dan Keuangan hanya bisa diurus Super Admin", status: 403 } as AdminError;
+  }
+  return target;
+}
+
+/** HRD / Super Admin mengeluarkan akun dari semua perangkat (HP hilang, karyawan keluar, dsb). */
+export async function revokeSessionsByAdmin(actor: Actor, nik: string): Promise<{ ok: true } | AdminError> {
+  const target = await findManagedTarget(actor, nik, "Untuk akun sendiri, ganti password lewat Profil");
+  if ("error" in target) return target;
+
+  await prisma.user.update({ where: { nik }, data: { sessionVersion: { increment: 1 } } });
+  await writeAuditLog({
+    actorId: actor.nik,
+    actorName: actor.name,
+    action: "SESSIONS_REVOKED",
+    entity: "User",
+    entityId: nik,
+    details: `@${target.userId} dikeluarkan dari semua perangkat oleh ${actor.role}`,
+  });
+  return { ok: true };
+}
+
+/** Reset oleh HRD / Super Admin — password yang mereka tentukan wajib diganti saat login. */
+export async function resetPasswordByAdmin(
+  actor: Actor,
+  nik: string,
+  newPassword: unknown
+): Promise<{ ok: true } | AdminError> {
+  const target = await findManagedTarget(actor, nik, "Ganti password sendiri lewat Profil");
+  if ("error" in target) return target;
 
   const password = typeof newPassword === "string" ? newPassword.trim() : "";
   if (password.length < 6) return { error: "Password baru minimal 6 karakter", status: 400 };
@@ -130,6 +167,7 @@ export async function resetPasswordByAdmin(
         password: await hashPassword(password),
         mustChangePassword: true,
         passwordResetRequestedAt: null,
+        sessionVersion: { increment: 1 },
       },
     }),
     prisma.passwordResetCode.deleteMany({ where: { userId: nik } }),

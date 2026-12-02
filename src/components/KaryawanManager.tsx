@@ -111,6 +111,7 @@ export function KaryawanManager({
     userId: "",
   });
   const [userIdTouched, setUserIdTouched] = useState(false);
+  const editingUser = editingProfileNik ? users.find((u) => u.nik === editingProfileNik) ?? null : null;
 
   useEffect(() => {
     setUsers(initialUsers);
@@ -169,6 +170,8 @@ export function KaryawanManager({
   }
 
   function startEditProfile(user: UserRow) {
+    setError("");
+    setSuccess("");
     setEditingProfileNik(user.nik);
     setProfileDraft({
       name: user.name,
@@ -252,6 +255,15 @@ export function KaryawanManager({
     if (res.ok) {
       setUsers((prev) => prev.map((u) => (u.nik === user.nik ? { ...u, resetRequested: false } : u)));
     }
+  }
+
+  async function handleLogoutAll(user: UserRow) {
+    if (!confirm(`Keluarkan "${user.name}" dari semua perangkat? Ia harus login ulang di setiap HP / laptop.`)) return;
+    setError("");
+    setSuccess("");
+    const res = await hrFetchJson(`/api/users/${encodeURIComponent(user.nik)}/logout-all`, { method: "POST" });
+    if (res.ok) setSuccess(`${user.name} sudah dikeluarkan dari semua perangkat.`);
+    else setError(res.error);
   }
 
   async function handleDelete(nik: string, name: string, transferTo?: string) {
@@ -554,6 +566,128 @@ export function KaryawanManager({
         </Modal>
       )}
 
+      {editingUser && (
+        <Modal
+          wide
+          title="Edit Profil"
+          subtitle={`${editingUser.name} · NIK ${editingUser.nik}`}
+          onClose={() => setEditingProfileNik(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveProfile(editingUser.nik);
+            }}
+            className="space-y-4"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-medium text-slate-600 sm:col-span-2">
+                Nama
+                <input
+                  type="text"
+                  value={profileDraft.name}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, name: e.target.value })}
+                  className={`${INPUT_CLASS} mt-1 font-medium`}
+                  required
+                  autoFocus
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Jabatan
+                <input
+                  type="text"
+                  value={profileDraft.jobTitle}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, jobTitle: e.target.value })}
+                  className={`${INPUT_CLASS} mt-1`}
+                  placeholder="Staff, Manager, Business Development, dll."
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                User ID (login)
+                <input
+                  type="text"
+                  value={profileDraft.userId}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, userId: e.target.value.toLowerCase() })}
+                  className={`${INPUT_CLASS} mt-1 font-mono`}
+                  placeholder="muhammad.rijal"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Tanggal lahir
+                <input
+                  type="date"
+                  value={profileDraft.birthDate ?? ""}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, birthDate: e.target.value || null })}
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Tanggal masuk
+                <input
+                  type="date"
+                  value={profileDraft.joinDate ?? ""}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, joinDate: e.target.value || null })}
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-600 sm:col-span-2">
+                No. rekening
+                <input
+                  type="text"
+                  value={profileDraft.bankAccount ?? ""}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, bankAccount: e.target.value || null })}
+                  className={`${INPUT_CLASS} mt-1 font-mono`}
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-600 sm:col-span-2">
+                Alamat rumah
+                <textarea
+                  value={profileDraft.homeAddress ?? ""}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, homeAddress: e.target.value || null })}
+                  className={`${INPUT_CLASS} mt-1 min-h-[64px] resize-y`}
+                  rows={2}
+                />
+              </label>
+              <label className="flex items-start gap-2 rounded-xl bg-[#fdf6e8] p-3 text-xs text-slate-600 ring-1 ring-[#e8dfd0] sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={profileDraft.flexibleAttendance}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, flexibleAttendance: e.target.checked })}
+                  className="mt-0.5 rounded border-slate-300"
+                />
+                <span>
+                  <span className="font-medium text-slate-800">Presensi lintas kantor</span>: untuk karyawan yang
+                  sering pindah antar kantor/PT (mis. BCI ↔ DPI). Tetap wajib selfie + GPS, tapi tidak dibatasi radius
+                  kantor.
+                </span>
+              </label>
+            </div>
+
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            {success && <p role="status" className="text-sm text-emerald-700">{success}</p>}
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 [&>button]:whitespace-nowrap">
+              <button type="submit" disabled={updatingNik === editingUser.nik} className="btn-primary">
+                {updatingNik === editingUser.nik ? "Menyimpan..." : "Simpan Profil"}
+              </button>
+              <button type="button" onClick={() => setEditingProfileNik(null)} className="btn-secondary">
+                Batal
+              </button>
+              {editingUser.nik !== actorNik && (
+                <button
+                  type="button"
+                  onClick={() => void handleLogoutAll(editingUser)}
+                  title="Untuk HP hilang atau karyawan yang keluar"
+                  className="rounded-lg px-3 py-2 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50 sm:ml-auto"
+                >
+                  Keluarkan dari semua perangkat
+                </button>
+              )}
+            </div>
+          </form>
+        </Modal>
+      )}
+
       <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
           <table className="w-full text-sm table-responsive">
             <thead>
@@ -588,9 +722,7 @@ export function KaryawanManager({
                       user.role
                     )
                   : null;
-                const isEditingProfile = editingProfileNik === user.nik;
                 const hasAksiCol = canManage || canEditProfile || canViewProfile;
-                const tableColCount = hasAksiCol ? 6 : 5;
                 const displayJobTitle = formatJobTitle(user.jobTitle);
 
                 return (
@@ -600,23 +732,6 @@ export function KaryawanManager({
                         {user.nik}
                       </td>
                       <td data-label="Nama" className="px-3 py-3 font-medium text-slate-900 min-w-0">
-                        {isEditingProfile ? (
-                          <div className="space-y-1">
-                            <label className="block text-[10px] font-semibold uppercase tracking-wide text-[#503200]">
-                              Edit Nama
-                            </label>
-                            <input
-                              type="text"
-                              value={profileDraft.name}
-                              onChange={(e) =>
-                                setProfileDraft({ ...profileDraft, name: e.target.value })
-                              }
-                              className={`${INPUT_CLASS} !py-1.5 text-sm font-medium`}
-                              required
-                              autoFocus
-                            />
-                          </div>
-                        ) : (
                           <div className="min-w-0">
                             <div className="truncate" title={user.name}>
                               {user.name}
@@ -635,7 +750,6 @@ export function KaryawanManager({
                               </div>
                             )}
                           </div>
-                        )}
                       </td>
                       <td data-label="PT" className="px-3 py-3 text-slate-600 text-xs">
                         {user.company ?? "—"}
@@ -676,7 +790,7 @@ export function KaryawanManager({
                       {hasAksiCol && (
                         <td data-label="Aksi" className="px-3 py-3 text-right">
                           <div className="flex flex-wrap justify-end gap-1.5">
-                            {canEditProfileRow && !isEditingProfile && (
+                            {canEditProfileRow && (
                               <button
                                 type="button"
                                 onClick={() => startEditProfile(user)}
@@ -685,7 +799,7 @@ export function KaryawanManager({
                                 Profil
                               </button>
                             )}
-                            {user.resetRequested && !isEditingProfile && user.nik !== actorNik && (
+                            {user.resetRequested && user.nik !== actorNik && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -726,124 +840,6 @@ export function KaryawanManager({
                         </td>
                       )}
                     </tr>
-                    {isEditingProfile && (
-                      <tr className="bg-[#fdf6e8]/50">
-                        <td colSpan={tableColCount} className="px-3 py-4">
-                          <div className="mb-3 flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-[#503200] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-                              Edit Profil
-                            </span>
-                            <span className="text-sm font-medium text-slate-800">{profileDraft.name || user.name}</span>
-                            <span className="text-xs text-slate-500 font-mono">NIK {user.nik}</span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 max-w-4xl">
-                            <div className="sm:col-span-2 lg:col-span-4">
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Jabatan</label>
-                              <input
-                                type="text"
-                                value={profileDraft.jobTitle}
-                                onChange={(e) =>
-                                  setProfileDraft({ ...profileDraft, jobTitle: e.target.value })
-                                }
-                                className={`${INPUT_CLASS} !py-1.5 text-sm`}
-                                placeholder="Staff, Manager, Business Development, dll."
-                              />
-                            </div>
-                            <div className="sm:col-span-2 lg:col-span-4">
-                              <label className="block text-xs font-medium text-slate-600 mb-1">
-                                User ID (login)
-                              </label>
-                              <input
-                                type="text"
-                                value={profileDraft.userId}
-                                onChange={(e) =>
-                                  setProfileDraft({ ...profileDraft, userId: e.target.value.toLowerCase() })
-                                }
-                                className={`${INPUT_CLASS} !py-1.5 text-sm font-mono`}
-                                placeholder="muhammad.rijal"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Tgl Lahir</label>
-                              <input
-                                type="date"
-                                value={profileDraft.birthDate ?? ""}
-                                onChange={(e) =>
-                                  setProfileDraft({ ...profileDraft, birthDate: e.target.value || null })
-                                }
-                                className={`${INPUT_CLASS} !py-1.5 text-sm`}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Tgl Masuk</label>
-                              <input
-                                type="date"
-                                value={profileDraft.joinDate ?? ""}
-                                onChange={(e) =>
-                                  setProfileDraft({ ...profileDraft, joinDate: e.target.value || null })
-                                }
-                                className={`${INPUT_CLASS} !py-1.5 text-sm`}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-medium text-slate-600 mb-1">No. Rekening</label>
-                              <input
-                                type="text"
-                                value={profileDraft.bankAccount ?? ""}
-                                onChange={(e) =>
-                                  setProfileDraft({ ...profileDraft, bankAccount: e.target.value || null })
-                                }
-                                className={`${INPUT_CLASS} !py-1.5 text-sm font-mono`}
-                              />
-                            </div>
-                            <div className="sm:col-span-2 lg:col-span-4">
-                              <label className="block text-xs font-medium text-slate-600 mb-1">Alamat Rumah</label>
-                              <textarea
-                                value={profileDraft.homeAddress ?? ""}
-                                onChange={(e) =>
-                                  setProfileDraft({ ...profileDraft, homeAddress: e.target.value || null })
-                                }
-                                className={`${INPUT_CLASS} !py-1.5 text-sm min-h-[64px] resize-y`}
-                                rows={2}
-                              />
-                            </div>
-                            <div className="sm:col-span-2 lg:col-span-4 flex items-start gap-2 pt-1">
-                              <input
-                                id={`flex-${user.nik}`}
-                                type="checkbox"
-                                checked={profileDraft.flexibleAttendance}
-                                onChange={(e) =>
-                                  setProfileDraft({ ...profileDraft, flexibleAttendance: e.target.checked })
-                                }
-                                className="mt-1 rounded border-slate-300"
-                              />
-                              <label htmlFor={`flex-${user.nik}`} className="text-xs text-slate-600">
-                                <span className="font-medium text-slate-800">Presensi lintas kantor</span> — untuk
-                                karyawan yang sering pindah antar kantor/PT (mis. BCI ↔ DPI). Tetap wajib selfie +
-                                GPS, geofence tidak diblokir.
-                              </label>
-                            </div>
-                          </div>
-                          <div className="flex gap-2 mt-3">
-                            <button
-                              type="button"
-                              disabled={updatingNik === user.nik}
-                              onClick={() => saveProfile(user.nik)}
-                              className="btn-primary !py-1.5 !px-4 text-xs"
-                            >
-                              {updatingNik === user.nik ? "Menyimpan..." : "Simpan Profil"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingProfileNik(null)}
-                              className="btn-secondary !py-1.5 !px-4 text-xs"
-                            >
-                              Batal
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
                   </Fragment>
                 );
               })}

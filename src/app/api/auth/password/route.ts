@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession, hashPassword, verifyPassword } from "@/lib/auth";
+import { createSession, getSession, hashPassword, verifyPassword } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: NextRequest) {
@@ -33,8 +33,11 @@ export async function POST(request: NextRequest) {
     data: {
       password: await hashPassword(String(newPassword)),
       mustChangePassword: false,
+      sessionVersion: { increment: 1 },
     },
   });
+  // Perangkat lain keluar; perangkat ini tetap masuk dengan token baru
+  await createSession(session);
 
   return NextResponse.json({ ok: true });
 }

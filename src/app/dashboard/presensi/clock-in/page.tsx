@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { SelfieCapture } from "@/components/SelfieCapture";
 import { LiveClock, jakartaHHMM } from "@/components/LiveClock";
+import { MAX_GPS_ACCURACY_M } from "@/lib/gps-check";
 
 type Schedule = {
   id: string;
@@ -79,7 +80,7 @@ export default function ClockInPage() {
         setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
       },
       () => setGpsError("Lokasi belum diizinkan. Aktifkan GPS dan izinkan akses lokasi untuk aplikasi ini."),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 } // selalu lokasi baru, bukan cache
     );
   }, []);
 
@@ -154,6 +155,7 @@ export default function ClockInPage() {
         ...(isIn ? { jamKerjaId: jamKerjaId || config?.workScheduleId || null } : {}),
         latitude: location.lat,
         longitude: location.lng,
+        accuracy: location.accuracy,
         selfieImage: selfie,
       }),
     }).catch(() => null);
@@ -323,6 +325,17 @@ export default function ClockInPage() {
             >
               {submitting ? "Menyimpan…" : mode === "in" ? "Kirim Clock In" : "Kirim Clock Out"}
             </button>
+          )}
+
+          {location && !gpsError && location.accuracy > MAX_GPS_ACCURACY_M && (
+            <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+              Sinyal GPS kurang akurat (±{Math.round(location.accuracy)} m). Nyalakan GPS / mode akurasi tinggi, tunggu
+              sebentar di dekat jendela, lalu{" "}
+              <button type="button" onClick={requestLocation} className="font-semibold underline">
+                perbarui lokasi
+              </button>
+              .
+            </p>
           )}
 
           {location && !gpsError && (

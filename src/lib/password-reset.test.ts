@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sent: { chatId: string; text: string }[] = [];
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: () => {} }) }));
 vi.mock("@/lib/telegram/client", () => ({
   isTelegramConfigured: () => true,
   sendTelegramMessage: async (chatId: string, text: string) => {
@@ -154,6 +155,62 @@ describe("reset by HRD or Super Admin", () => {
     expect(passwordOf("linked")).toBe("lama");
     expect(passwordOf("unlinked")).toBe("lama");
     expect(await lib.resetPasswordByAdmin({ ...hrd, role: "SUPER_ADMIN" }, "2", "bci2026")).toEqual({ ok: true });
+  });
+});
+
+describe("sessions are revocable", () => {
+  const hrd = { nik: "9", name: "HRD", role: "HRD" as const };
+  const sa = { ...hrd, role: "SUPER_ADMIN" as const };
+  const linked = { id: "1", nik: "1", userId: "linked", name: "Linked", role: "STAFF" as const };
+  let auth: typeof import("@/lib/auth");
+  beforeAll(async () => {
+    auth = await import("@/lib/auth");
+  });
+
+  it("accepts a fresh token and returns the current role from the database", async () => {
+    const token = await auth.signSessionToken(linked);
+    db.prepare("update User set role='LEAD' where nik='1'").run();
+    expect((await auth.verifySessionToken(token))?.role).toBe("LEAD");
+  });
+
+  it("rejects old tokens after an OTP reset, an HRD reset or 'keluarkan semua perangkat'", async () => {
+    let token = await auth.signSessionToken(linked);
+    await lib.requestPasswordReset("linked");
+    await lib.resetPassword("linked", lastCode(), "BaruSekali1");
+    expect(await auth.verifySessionToken(token)).toBeNull();
+
+    token = await auth.signSessionToken(linked);
+    await lib.resetPasswordByAdmin(hrd, "1", "bci2026");
+    expect(await auth.verifySessionToken(token)).toBeNull();
+
+    token = await auth.signSessionToken(linked);
+    expect(await lib.revokeSessionsByAdmin(hrd, "1")).toEqual({ ok: true });
+    expect(await auth.verifySessionToken(token)).toBeNull();
+    expect(await auth.verifySessionToken(await auth.signSessionToken(linked))).not.toBeNull();
+  });
+
+  it("rejects tokens of deleted accounts and forged tokens", async () => {
+    const token = await auth.signSessionToken(linked);
+    db.prepare("delete from User where nik='1'").run();
+    expect(await auth.verifySessionToken(token)).toBeNull();
+    expect(await auth.verifySessionToken(token.slice(0, -2) + "xx")).toBeNull();
+  });
+
+  it("carries the must-change-password flag for the middleware", async () => {
+    const payload = JSON.parse(Buffer.from((await auth.signSessionToken(linked)).split(".")[1], "base64url").toString());
+    expect(payload.mc).toBe(true);
+  });
+
+  it("lets only Super Admin reset or sign out Admin, Direksi and Keuangan", async () => {
+    for (const role of ["ADMIN", "DIREKSI", "KEUANGAN"]) {
+      db.prepare("update User set role=? where nik='2'").run(role);
+      expect(await lib.resetPasswordByAdmin(hrd, "2", "bci2026")).toMatchObject({ status: 403 });
+      expect(await lib.revokeSessionsByAdmin(hrd, "2")).toMatchObject({ status: 403 });
+      expect(await lib.revokeSessionsByAdmin(sa, "2")).toEqual({ ok: true });
+    }
+    expect(passwordOf("unlinked")).toBe("lama");
+    expect(await lib.revokeSessionsByAdmin(hrd, "9")).toMatchObject({ status: 400 });
+    expect(await lib.revokeSessionsByAdmin(hrd, "tidak-ada")).toMatchObject({ status: 404 });
   });
 });
 

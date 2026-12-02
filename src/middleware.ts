@@ -58,16 +58,8 @@ export async function middleware(request: NextRequest) {
   const token = request.cookies.get("kantorin_session")?.value;
 
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
-    if (pathname.startsWith("/login") && token) {
-      try {
-        await verifyToken(token);
-        return NextResponse.redirect(new URL("/dashboard", request.url));
-      } catch {
-        const res = NextResponse.next();
-        res.cookies.delete("kantorin_session");
-        return noStoreHeaders(res);
-      }
-    }
+    // Tidak dialihkan ke /dashboard di sini: token bisa sah tapi sudah dicabut (cek DB di getSession),
+    // yang akan memantul balik ke /login. Halaman login sendiri mengecek /api/auth/session.
     return noStoreHeaders(NextResponse.next());
   }
 
@@ -79,7 +71,17 @@ export async function middleware(request: NextRequest) {
   }
 
   try {
-    await verifyToken(token);
+    const { payload } = await verifyToken(token);
+
+    // Wajib ganti password: hanya /api/auth/* (sesi, ganti password, logout) yang boleh dipakai
+    if (payload.mc === true && pathname.startsWith("/api/") && !pathname.startsWith("/api/auth/")) {
+      return noStoreHeaders(
+        NextResponse.json(
+          { error: "Ganti password Anda terlebih dahulu", code: "MUST_CHANGE_PASSWORD" },
+          { status: 403 }
+        )
+      );
+    }
 
     if (pathname === "/") {
       return noStoreHeaders(NextResponse.redirect(new URL("/dashboard", request.url)));

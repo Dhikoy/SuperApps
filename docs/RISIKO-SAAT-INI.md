@@ -5,8 +5,8 @@ Dicek langsung di kode dan server per **1 Desember 2026**. Diurutkan dari yang p
 | # | Risiko | Tingkat | Status |
 |---|---|---|---|
 | 1 | Backup database hanya ada di VPS yang sama | 🔴 Tinggi | ⏳ Skrip siap, tinggal dipasang (`PANDUAN-BACKUP-GDRIVE.md`) |
-| 2 | Karyawan keluar masih bisa login sampai 30 hari | 🔴 Tinggi | Belum |
-| 3 | Deteksi wajah & lokasi presensi bisa diakali | 🟠 Sedang | Belum |
+| 2 | Karyawan keluar masih bisa login sampai 30 hari | 🔴 Tinggi | ✅ Diperbaiki (belum di-deploy) |
+| 3 | Deteksi wajah & lokasi presensi bisa diakali | 🟠 Sedang | ✅ Lokasi GPS diperketat (belum di-deploy) |
 | 4 | Setiap merge langsung ke website asli, tanpa server uji | 🟠 Sedang | Belum |
 | 5 | Lokasi Senopati ditimpa ulang setiap deploy | 🟡 Rendah | Belum |
 | 6 | Aplikasi restart diam-diam karena batas memori | 🟡 Rendah | Belum |
@@ -35,6 +35,14 @@ Terkait:
 
 **Solusi:** simpan "versi sesi" per akun. Reset password atau penonaktifan menaikkan versinya, sehingga semua token lama langsung tidak berlaku. Tambahkan juga tombol "Keluarkan dari semua perangkat" untuk HRD.
 
+**✅ Sudah diterapkan:**
+- Setiap permintaan mencocokkan token dengan database (`sessionVersion`). Akun yang **dihapus**, **direset passwordnya** (OTP / HRD), atau **dikeluarkan** langsung ditolak di semua perangkat.
+- Ganti password sendiri: perangkat lain keluar, perangkat yang dipakai tetap masuk.
+- Role, nama, dan User ID dibaca dari database, jadi perubahan role langsung berlaku tanpa login ulang.
+- Tombol **"Keluarkan dari semua perangkat"** ada di panel **Profil** karyawan (Karyawan → Profil).
+- Wajib ganti password kini ditegakkan di **server**: selama belum diganti, semua API selain login/sesi/ganti password ditolak (403).
+- HRD **tidak bisa** mereset atau mengeluarkan akun Admin, Direksi, dan Keuangan. Hanya Super Admin yang bisa.
+
 ---
 
 ## 3. Deteksi wajah & lokasi presensi bisa diakali 🟠
@@ -44,6 +52,13 @@ Terkait:
 **Akibat bila terjadi:** karyawan yang paham teknis bisa absen tanpa wajah atau dari rumah.
 
 **Solusi (pilih sesuai kebutuhan):** pemeriksaan wajah ulang di server, kewajiban terhubung ke WiFi kantor, atau pemeriksaan acak oleh HRD lewat laporan selfie.
+
+**✅ Keputusan:** lokasi GPS dari HP tetap dipercaya, tetapi pemeriksaannya diperketat (`src/lib/gps-check.ts`):
+- **Web:** koordinat harus masuk akal, dan akurasi GPS wajib dikirim dengan nilai **maksimal ±100 m**. Lokasi kasar dari IP atau laptop ditolak. HP selalu mengambil lokasi baru, bukan dari cache. Layar clock-in memberi peringatan bila sinyal kurang akurat.
+- **Telegram:** lokasi yang **diteruskan (forward)**, **dari daftar tempat**, **lebih tua dari 2 menit**, atau **titik yang dipilih manual di peta** ditolak. Yang diterima hanya lokasi saat ini lewat tombol 📍.
+- Deteksi wajah tetap seperti sekarang (di browser).
+
+⚠️ Setelah deploy, **uji sekali clock-in lewat Telegram dengan HP sungguhan** (Android dan iPhone bila ada), di luar jam absen. Aturan "titik di peta" mengandalkan Telegram yang hanya menyertakan akurasi untuk lokasi GPS asli.
 
 ---
 

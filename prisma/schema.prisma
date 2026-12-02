@@ -138,6 +138,8 @@ model User {
   homeAddress   String?
   flexibleAttendance Boolean @default(false)
   mustChangePassword Boolean @default(false)
+  /// Naik setiap sesi dicabut (reset password, keluarkan semua perangkat); token lama ditolak
+  sessionVersion Int @default(0)
   passwordResetRequestedAt DateTime?
   supervisorId  String?
   departmentId  String?
