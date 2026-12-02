@@ -115,6 +115,7 @@ Checklist sebelum deploy:
 | `rm -rf ...` | File terhapus permanen, tidak ada tempat sampah |
 | Mengedit `.env` tanpa `cp .env .env.bak` dulu | Login, bot, atau database bisa mati |
 | Menunjukkan isi `.env` ke orang lain | Siapa pun bisa masuk sebagai akun mana saja |
+| Mengganti atau menghapus `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` di `.env` | Notifikasi HP semua karyawan berhenti; tiap orang harus mengaktifkan ulang di Profil |
 | `pm2 delete superappsBCI` tanpa `pm2 start` lagi | Website mati |
 | Mengunggah `dev.db` dari laptop | Data asli tertimpa data uji |
 

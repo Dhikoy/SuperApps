@@ -3,8 +3,12 @@
 import { useState } from "react";
 
 const SUGGESTIONS = [
+  "Siapa belum absen hari ini?",
+  "Siapa paling sering telat bulan ini?",
+  "Rekap presensi saya bulan ini",
+  "Siapa belum clock out?",
+  "Siapa yang alpha bulan ini?",
   "Keuntungan tiap perusahaan",
-  "Presensi hari ini",
   "Cuti menunggu",
   "Catatan MOM",
 ];
@@ -16,7 +20,7 @@ export function AntaWidget() {
   const [messages, setMessages] = useState<Chat[]>([
     {
       role: "assistant",
-      text: "Hai, saya Anta. Tanya keuntungan perusahaan, presensi, cuti, MOM, invoice, atau karyawan.",
+      text: "Hai, saya Anta. Tanya soal presensi (siapa belum absen, paling sering telat, rekap saya), keuntungan perusahaan, cuti, MOM, invoice, atau karyawan.",
     },
   ]);
   const [input, setInput] = useState("");

@@ -7,6 +7,14 @@ import { formatRupiah } from "@/lib/payroll-policy";
 import { companyFinanceReport } from "@/lib/mcp/company-finance";
 import { DEFAULT_COMPANIES } from "@/lib/companies";
 import { FINANCE_DOC_TYPE_LABELS, type FinanceDocType } from "@/lib/invoice";
+import { getCalendarMonthForDate } from "@/lib/period";
+import {
+  answerAlpha,
+  answerBelumAbsen,
+  answerBelumPulang,
+  answerRekapSaya,
+  answerTelat,
+} from "@/lib/assistant/presensi";
 
 const MONTHS = [
   "januari",
@@ -149,10 +157,9 @@ function findCompany(text: string) {
   return DEFAULT_COMPANIES.find((code) => new RegExp(`\\b${code}\\b`).test(upper));
 }
 
-function findPeriod(text: string) {
-  const now = new Date();
-  let year = now.getFullYear();
-  let month = now.getMonth() + 1;
+export function findPeriod(text: string, now = new Date()) {
+  // Bulan berjalan menurut WIB (server memakai UTC)
+  let { year, month } = getCalendarMonthForDate(now);
   const yearMatch = text.match(/\b(20\d{2})\b/);
   if (yearMatch) year = Number(yearMatch[1]);
   const monthName = MONTHS.findIndex((name) => text.includes(name));
@@ -168,12 +175,31 @@ function findPeriod(text: string) {
 }
 
 const HELP = `Saya asisten SuperApps. Tanyakan salah satu ini:
-• Keuntungan dan pengeluaran setiap perusahaan
+• Siapa yang belum absen hari ini?
+• Siapa yang belum clock out?
+• Siapa paling sering telat bulan ini? (atau "bulan lalu", "november")
+• Siapa yang alpha bulan ini?
+• Berapa kali saya telat bulan ini? / rekap presensi saya
 • Presensi hari ini
+• Keuntungan dan pengeluaran setiap perusahaan
 • Cuti yang menunggu
 • Catatan MOM
 • Invoice dan kwitansi
 • Daftar karyawan`;
+
+export type PresensiIntent = "rekap-saya" | "belum-pulang" | "belum-absen" | "telat" | "alpha";
+
+/** Pertanyaan presensi khusus; urutan penting ("saya telat" = rekap pribadi, bukan peringkat). */
+export function detectPresensiIntent(text: string): PresensiIntent | null {
+  if (/\b(saya|aku)\b/.test(text) && /telat|terlambat|absen|presensi|hadir|alpha|alfa|rekap/.test(text)) {
+    return "rekap-saya";
+  }
+  if (/belum\s+(clock\s*-?\s*out|pulang|absen pulang)/.test(text)) return "belum-pulang";
+  if (/belum\s+(absen|clock\s*-?\s*in|masuk|presensi|hadir)/.test(text)) return "belum-absen";
+  if (/telat|terlambat/.test(text)) return "telat";
+  if (/\b(alpha|alfa|mangkir|bolos)\b/.test(text)) return "alpha";
+  return null;
+}
 
 export async function answerAssistant(session: SessionUser, message: string) {
   const text = message.trim().toLowerCase();
@@ -184,7 +210,13 @@ export async function answerAssistant(session: SessionUser, message: string) {
     const period = findPeriod(text);
     return answerKeuangan(session, period.year, period.month, company);
   }
-  if (/presensi|absen|clock|hadir hari ini|alpha/.test(text)) return answerPresensi(session);
+  const presensi = detectPresensiIntent(text);
+  if (presensi === "rekap-saya") return answerRekapSaya(session, findPeriod(text));
+  if (presensi === "belum-pulang") return answerBelumPulang(session);
+  if (presensi === "belum-absen") return answerBelumAbsen(session);
+  if (presensi === "telat") return answerTelat(session, findPeriod(text));
+  if (presensi === "alpha") return answerAlpha(session, findPeriod(text));
+  if (/presensi|absen|clock|hadir hari ini/.test(text)) return answerPresensi(session);
   if (/cuti|izin/.test(text)) return answerCuti(session);
   if (/\bmom\b|notulen|rapat|minutes/.test(text)) return answerMom(session);
   if (/invoice|kwitansi|dokumen keuangan|pengajuan dana/.test(text)) return answerDokumen(session, company);

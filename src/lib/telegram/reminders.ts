@@ -9,6 +9,11 @@ import { resolvePresensiForUser, standardClockInFromConfig } from "@/lib/resolve
 import { getJakartaClockTime, getJakartaTodayStart } from "@/lib/timezone";
 import { appBaseUrl, sendTelegramMessage } from "@/lib/telegram/client";
 import { hasPermission, type Role } from "@/lib/roles";
+import { sendPush } from "@/lib/push";
+import { getDefaultPolicy } from "@/lib/payroll-policy";
+import { isWorkDay } from "@/lib/workdays";
+import { toDateKey } from "@/lib/holidays";
+import type { TelegramSendOpts } from "@/lib/telegram/client";
 
 function dateKeyJakarta(d = new Date()) {
   return getJakartaTodayStart(d).toISOString().slice(0, 10);
@@ -33,14 +38,29 @@ export async function runTelegramAttendanceReminders() {
   const nowMin = timeToMinutes(getJakartaClockTime());
   const today = getJakartaTodayStart();
   const users = await prisma.user.findMany({
-    where: { telegramChatId: { not: null } },
+    where: { OR: [{ telegramChatId: { not: null } }, { pushSubscriptions: { some: {} } }] },
     include: { officeLocation: true, workSchedule: true },
   });
+  // Push "belum clock in" hanya di hari kerja PT-nya (bukan libur nasional / akhir pekan MON_FRI)
+  const [holidays, policies] = await Promise.all([
+    prisma.publicHoliday.findMany({ select: { date: true } }),
+    prisma.payrollPolicy.findMany({ select: { company: true, workDaysPattern: true } }),
+  ]);
+  const holidayKeys = new Set(holidays.map((h) => toDateKey(h.date)));
+  const isWorkDayFor = (company: string | null) =>
+    isWorkDay(
+      today,
+      (policies.find((p) => p.company === company)?.workDaysPattern ??
+        (company ? getDefaultPolicy(company)?.workDaysPattern : null) ??
+        "MON_FRI") as "MON_FRI" | "MON_SUN",
+      holidayKeys
+    );
 
   let sent = 0;
 
   for (const user of users) {
-    if (!user.telegramChatId) continue;
+    const chatId = user.telegramChatId;
+    const tg = (text: string, opts?: TelegramSendOpts) => (chatId ? sendTelegramMessage(chatId, text, opts) : null);
     if (!hasPermission(user.role as Role, "attendance:clock")) continue;
 
     const presensi = await resolvePresensiForUser(user);
@@ -55,7 +75,7 @@ export async function runTelegramAttendanceReminders() {
     });
 
     // H-30 multi-shift: minta konfirmasi / pilih shift
-    if (!attendance && nowMin >= clockInMin - 30 && nowMin < clockInMin - 28) {
+    if (chatId && !attendance && nowMin >= clockInMin - 30 && nowMin < clockInMin - 28) {
       if (!(await alreadySent(user.nik, "shift_confirm"))) {
         const companyConfig = user.company
           ? await prisma.companyPresensiConfig.findUnique({ where: { company: user.company } })
@@ -64,9 +84,7 @@ export async function runTelegramAttendanceReminders() {
         const ids = parseShiftOptionIds(companyConfig?.shiftOptions);
         if (allowsShiftSelection(ids)) {
           const schedules = await prisma.workSchedule.findMany({ where: { id: { in: ids } } });
-          await sendTelegramMessage(
-            user.telegramChatId,
-            `📅 Konfirmasi shift hari ini (masuk ${clockIn}). Pilih shift lalu /clockin saat tiba di kantor.`,
+          await tg(`📅 Konfirmasi shift hari ini (masuk ${clockIn}). Pilih shift lalu /clockin saat tiba di kantor.`,
             {
               reply_markup: {
                 inline_keyboard: schedules.map((s) => [
@@ -79,9 +97,7 @@ export async function runTelegramAttendanceReminders() {
             }
           );
         } else {
-          await sendTelegramMessage(
-            user.telegramChatId,
-            `📅 Reminder: shift hari ini ${clockIn}–${clockOut}. Siap clock-in dengan /clockin`
+          await tg(`📅 Reminder: shift hari ini ${clockIn}–${clockOut}. Siap clock-in dengan /clockin`
           );
         }
         await markSent(user.nik, "shift_confirm");
@@ -90,11 +106,9 @@ export async function runTelegramAttendanceReminders() {
     }
 
     // H-5 clock-in
-    if (!attendance && nowMin >= clockInMin - 5 && nowMin < clockInMin) {
+    if (chatId && !attendance && nowMin >= clockInMin - 5 && nowMin < clockInMin) {
       if (!(await alreadySent(user.nik, "pre_clock_in"))) {
-        await sendTelegramMessage(
-          user.telegramChatId,
-          `⏰ 5 menit lagi jam masuk (${clockIn}).\nClock in via bot: /clockin\nAtau web: ${appBaseUrl()}/dashboard/presensi/clock-in`
+        await tg(`⏰ 5 menit lagi jam masuk (${clockIn}).\nClock in via bot: /clockin\nAtau web: ${appBaseUrl()}/dashboard/presensi/clock-in`
         );
         await markSent(user.nik, "pre_clock_in");
         sent++;
@@ -104,21 +118,24 @@ export async function runTelegramAttendanceReminders() {
     // Late / belum clock-in setelah toleransi
     if (!attendance && nowMin >= lateMin && nowMin < lateMin + 2) {
       if (!(await alreadySent(user.nik, "late"))) {
-        await sendTelegramMessage(
-          user.telegramChatId,
-          `⚠️ Anda belum clock in dan sudah melewati toleransi telat (${LATE_TOLERANCE_MINUTES} menit setelah ${clockIn}).\nSegera /clockin atau absen di web.`
+        await tg(`⚠️ Anda belum clock in dan sudah melewati toleransi telat (${LATE_TOLERANCE_MINUTES} menit setelah ${clockIn}).\nSegera /clockin atau absen di web.`
         );
+        if (isWorkDayFor(user.company)) {
+          await sendPush([user.nik], {
+            title: "Anda belum clock in",
+            body: `Sudah lewat jam masuk (${clockIn}) + toleransi ${LATE_TOLERANCE_MINUTES} menit. Segera absen.`,
+            url: "/dashboard/presensi/clock-in",
+          });
+        }
         await markSent(user.nik, "late");
         sent++;
       }
     }
 
     // H-5 clock-out
-    if (attendance && !attendance.clockOutTime && nowMin >= clockOutMin - 5 && nowMin < clockOutMin) {
+    if (chatId && attendance && !attendance.clockOutTime && nowMin >= clockOutMin - 5 && nowMin < clockOutMin) {
       if (!(await alreadySent(user.nik, "pre_clock_out"))) {
-        await sendTelegramMessage(
-          user.telegramChatId,
-          `🏠 5 menit lagi jam pulang (${clockOut}).\nJangan lupa /clockout`
+        await tg(`🏠 5 menit lagi jam pulang (${clockOut}).\nJangan lupa /clockout`
         );
         await markSent(user.nik, "pre_clock_out");
         sent++;
@@ -128,10 +145,13 @@ export async function runTelegramAttendanceReminders() {
     // Belum clock-out 30 menit setelah jam pulang
     if (attendance && !attendance.clockOutTime && nowMin >= clockOutMin + 30 && nowMin < clockOutMin + 32) {
       if (!(await alreadySent(user.nik, "missed_clock_out"))) {
-        await sendTelegramMessage(
-          user.telegramChatId,
-          `⚠️ Belum clock out padahal sudah lewat jam pulang (${clockOut}).\nKetik /clockout sekarang.`
+        await tg(`⚠️ Belum clock out padahal sudah lewat jam pulang (${clockOut}).\nKetik /clockout sekarang.`
         );
+        await sendPush([user.nik], {
+          title: "Belum clock out",
+          body: `Sudah lewat jam pulang (${clockOut}). Jangan lupa clock out.`,
+          url: "/dashboard/presensi/clock-in",
+        });
         await markSent(user.nik, "missed_clock_out");
         sent++;
       }

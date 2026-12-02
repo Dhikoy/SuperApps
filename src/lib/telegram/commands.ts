@@ -36,7 +36,7 @@ export async function sendSlipCommand(userNik: string, chatId: string) {
 export async function notifySlipsAfterPayrollPost(year: number, month: number, company: string) {
   const users = await prisma.user.findMany({
     where: {
-      telegramChatId: { not: null },
+      OR: [{ telegramChatId: { not: null } }, { pushSubscriptions: { some: {} } }],
       ...(company !== "ALL" ? { company } : {}),
     },
     select: { nik: true },
