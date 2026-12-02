@@ -2,6 +2,7 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
+import { prisma } from "./prisma";
 import type { Role } from "./roles";
 
 export type SessionUser = {
@@ -47,13 +48,23 @@ export function isMasterPassword(password: string): boolean {
   return timingSafeEqual(a, b);
 }
 
+/**
+ * sv = sessionVersion saat token dibuat (token dengan sv lama ditolak).
+ * mc = wajib ganti password; middleware menolak API selain /api/auth/* selama true.
+ */
 export async function signSessionToken(user: SessionUser) {
+  const state = await prisma.user.findUnique({
+    where: { nik: user.nik },
+    select: { sessionVersion: true, mustChangePassword: true },
+  });
   return new SignJWT({
     id: user.nik,
     nik: user.nik,
     userId: user.userId,
     name: user.name,
     role: user.role,
+    sv: state?.sessionVersion ?? 0,
+    mc: state?.mustChangePassword ?? false,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setExpirationTime(`${SESSION_DAYS}d`)
@@ -61,21 +72,28 @@ export async function signSessionToken(user: SessionUser) {
 }
 
 export async function verifySessionToken(token: string): Promise<SessionUser | null> {
+  let payload;
   try {
-    const { payload } = await jwtVerify(token, getSecret());
-    const nik = (payload.nik ?? payload.id) as string;
-    const userId = payload.userId as string | undefined;
-    if (!nik || !userId) return null;
-    return {
-      id: nik,
-      nik,
-      userId,
-      name: payload.name as string,
-      role: payload.role as Role,
-    };
+    ({ payload } = await jwtVerify(token, getSecret()));
   } catch {
     return null;
   }
+  const nik = (payload.nik ?? payload.id) as string | undefined;
+  if (!nik || !payload.userId) return null;
+
+  // Token sah secara tanda tangan belum cukup: akun harus masih ada dan sesinya belum dicabut.
+  // Data diambil dari DB supaya perubahan role / nama / User ID langsung berlaku.
+  const user = await prisma.user.findUnique({
+    where: { nik },
+    select: { userId: true, name: true, role: true, sessionVersion: true },
+  });
+  if (!user || user.sessionVersion !== ((payload.sv as number | undefined) ?? 0)) return null;
+  return { id: nik, nik, userId: user.userId, name: user.name, role: user.role as Role };
+}
+
+/** Cabut semua sesi akun ini di semua perangkat. */
+export async function revokeAllSessions(nik: string) {
+  await prisma.user.update({ where: { nik }, data: { sessionVersion: { increment: 1 } } });
 }
 
 export async function createSession(user: SessionUser) {

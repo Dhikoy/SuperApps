@@ -41,6 +41,7 @@ import {
   broadcastToLinkedUsers,
 } from "@/lib/telegram/extras";
 import { clearBotSession, getBotSession, setBotSession } from "@/lib/telegram/bot-session";
+import { checkTelegramLocation } from "@/lib/gps-check";
 import {
   approveCorrectionViaTelegram,
   handleCorrectionText,
@@ -65,11 +66,15 @@ import {
 type TgUser = { id: number; username?: string; first_name?: string };
 type TgMessage = {
   message_id: number;
+  date: number;
   chat: { id: number };
   from?: TgUser;
   text?: string;
   caption?: string;
-  location?: { latitude: number; longitude: number };
+  location?: { latitude: number; longitude: number; horizontal_accuracy?: number };
+  venue?: unknown;
+  forward_origin?: unknown;
+  forward_date?: number;
   photo?: { file_id: string }[];
   document?: { file_id: string; mime_type?: string };
 };
@@ -274,6 +279,11 @@ async function handleMessage(msg: TgMessage) {
     const user = await resolveUser(chatId);
     if (!user) {
       await sendTelegramMessage(chatId, "Hubungkan akun dulu. Buka Profil → Hubungkan Telegram.");
+      return;
+    }
+    const locationProblem = checkTelegramLocation({ ...msg, location: msg.location });
+    if (locationProblem) {
+      await sendTelegramMessage(chatId, locationProblem);
       return;
     }
     await handleClockLocation(chatId, msg.location.latitude, msg.location.longitude);
