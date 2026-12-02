@@ -12,7 +12,8 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
-      max_memory_restart: "512M",
+      // Pemakaian normal ±490 MB; 512M membuat PM2 sering restart diam-diam saat ramai
+      max_memory_restart: "1G",
       env: {
         TZ: "Asia/Jakarta",
         NODE_ENV: "production",

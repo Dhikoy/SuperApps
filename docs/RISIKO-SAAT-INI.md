@@ -4,12 +4,12 @@ Dicek langsung di kode dan server per **1 Desember 2026**. Diurutkan dari yang p
 
 | # | Risiko | Tingkat | Status |
 |---|---|---|---|
-| 1 | Backup database hanya ada di VPS yang sama | 🔴 Tinggi | ⏳ Skrip siap, tinggal dipasang (`PANDUAN-BACKUP-GDRIVE.md`) |
-| 2 | Karyawan keluar masih bisa login sampai 30 hari | 🔴 Tinggi | ✅ Diperbaiki (belum di-deploy) |
-| 3 | Deteksi wajah & lokasi presensi bisa diakali | 🟠 Sedang | ✅ Lokasi GPS diperketat (belum di-deploy) |
+| 1 | Backup database hanya ada di VPS yang sama | 🔴 Tinggi | ✅ Aktif sejak 1 Des 2026 (Google Drive, terenkripsi) |
+| 2 | Karyawan keluar masih bisa login sampai 30 hari | 🔴 Tinggi | ✅ Diperbaiki, live sejak 2 Des 2026 |
+| 3 | Deteksi wajah & lokasi presensi bisa diakali | 🟠 Sedang | ✅ Lokasi GPS diperketat, live sejak 2 Des 2026 |
 | 4 | Setiap merge langsung ke website asli, tanpa server uji | 🟠 Sedang | Belum |
-| 5 | Lokasi Senopati ditimpa ulang setiap deploy | 🟡 Rendah | Belum |
-| 6 | Aplikasi restart diam-diam karena batas memori | 🟡 Rendah | Belum |
+| 5 | Lokasi Senopati ditimpa ulang setiap deploy | 🟡 Rendah | ✅ Diperbaiki (belum di-deploy) |
+| 6 | Aplikasi restart diam-diam karena batas memori | 🟡 Rendah | ✅ Diperbaiki (belum di-deploy) |
 
 ---
 
@@ -20,6 +20,8 @@ Dicek langsung di kode dan server per **1 Desember 2026**. Diurutkan dari yang p
 **Akibat bila terjadi:** VPS rusak, akun Hostinger diretas, server terhapus, atau salah perintah `rm` → database **dan semua backup-nya hilang bersamaan**. Data karyawan, presensi, cuti, keuangan, aset, serta foto selfie tidak bisa dikembalikan.
 
 **Solusi:** kirim salinan backup (terenkripsi) ke tempat lain secara otomatis setiap hari.
+
+**✅ Sudah diterapkan:** setiap backup lokal (jadwal harian & setiap deploy) ikut dikirim terenkripsi ke folder `SuperApps-Backup` di Google Drive. Harian disimpan 30 hari, bulanan 1 tahun. Peringatan Telegram bila gagal > 26 jam. Kunci enkripsi disimpan di luar server. Panduan & cara pemulihan: `PANDUAN-BACKUP-GDRIVE.md`.
 
 ---
 
@@ -80,6 +82,8 @@ Terkait:
 
 **Solusi:** skrip hanya **membuat** lokasi bila belum ada, tanpa mengubah yang sudah ada.
 
+**✅ Sudah diterapkan:** `scripts/seed-offices.ts` kini melewati lokasi yang sudah ada (`SKIP`). Diuji: radius & status nonaktif yang diubah HRD tetap bertahan setelah skrip dijalankan ulang.
+
 ---
 
 ## 6. Aplikasi restart diam-diam karena batas memori 🟡
@@ -89,6 +93,8 @@ Terkait:
 **Akibat bila terjadi:** PM2 me-restart aplikasi saat sedang ramai. Pengguna sesekali mengalami error atau loading lama.
 
 **Solusi:** naikkan `max_memory_restart` ke `1G`, lalu pantau dengan `pm2 status` (kolom ↺ = jumlah restart).
+
+**✅ Sudah diterapkan:** `deploy/ecosystem.config.cjs` → `max_memory_restart: "1G"`. Berlaku saat deploy berikutnya (vps-update.sh memulai ulang PM2 dari file ini).
 
 ---
 
