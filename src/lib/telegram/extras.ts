@@ -5,6 +5,7 @@ import { formatRupiah } from "@/lib/payroll-policy";
 import { approveKeyboard, appBaseUrl, sendTelegramMessage } from "@/lib/telegram/client";
 import { findUsersByPermission } from "@/lib/telegram/notify";
 import { dateKeyJakarta } from "@/lib/telegram/reminders-shared";
+import { sendPush } from "@/lib/push";
 
 export async function notifyTaskAssigned(task: {
   id: string;
@@ -16,6 +17,11 @@ export async function notifyTaskAssigned(task: {
   const user = await prisma.user.findUnique({
     where: { nik: task.assigneeId },
     select: { telegramChatId: true, name: true },
+  });
+  await sendPush([task.assigneeId], {
+    title: "Task baru untuk Anda",
+    body: `[${task.company}] ${task.title}`,
+    url: "/dashboard/task",
   });
   if (!user?.telegramChatId) return;
   await sendTelegramMessage(

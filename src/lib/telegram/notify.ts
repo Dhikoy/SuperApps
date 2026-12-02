@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission, type Role } from "@/lib/roles";
 import { approveKeyboard, appBaseUrl, sendTelegramMessage } from "@/lib/telegram/client";
 import { formatRupiah } from "@/lib/payroll-policy";
+// Setiap notifikasi di sini juga dikirim sebagai push PWA (bagi yang mengaktifkannya di Profil)
+import { pushToPermission, sendPush } from "@/lib/push";
 
 export async function findUsersByPermission(permission: Parameters<typeof hasPermission>[1]) {
   const users = await prisma.user.findMany({
@@ -34,6 +36,11 @@ export async function notifyCorrectionSubmitted(
     `Pulang → ${corr.requestedClockOut ?? "(tetap)"}\n` +
     `Alasan: ${corr.reason}` +
     (corr.evidencePath ? `\nBukti: ${appBaseUrl()}${corr.evidencePath}` : "");
+  await pushToPermission("attendance:manage", {
+    title: "Koreksi absensi baru",
+    body: `${name} — ${corr.date.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })}: ${corr.reason}`,
+    url: "/dashboard/hr/koreksi-absensi",
+  });
   for (const verifier of await findUsersByPermission("attendance:manage")) {
     await sendTelegramMessage(verifier.telegramChatId!, text, {
       reply_markup: approveKeyboard("ac", corr.id),
@@ -58,6 +65,11 @@ export async function notifyOvertimeSubmitted(overtime: {
     (overtime.description ? `${overtime.description}\n` : "") +
     `\nBuka web: ${appBaseUrl()}/dashboard/payroll/lembur`;
 
+  await pushToPermission("payroll:manage", {
+    title: "Pengajuan lembur",
+    body: `${overtime.user.name} — ${dateLabel}, ${overtime.hours} jam`,
+    url: "/dashboard/payroll/lembur",
+  });
   for (const a of approvers) {
     await sendTelegramMessage(a.telegramChatId!, text.replace(/\*/g, ""), {
       reply_markup: approveKeyboard("ot", overtime.id),
@@ -75,8 +87,13 @@ export async function notifyOvertimeDecided(opts: {
     where: { nik: opts.userId },
     select: { telegramChatId: true, name: true },
   });
-  if (!user?.telegramChatId) return;
   const status = opts.approved ? "disetujui ✅" : "ditolak ❌";
+  await sendPush([opts.userId], {
+    title: `Lembur ${opts.approved ? "disetujui" : "ditolak"}`,
+    body: `Lembur ${opts.hours} jam, ${opts.date.toLocaleDateString("id-ID")} ${status}.`,
+    url: "/dashboard/payroll/lembur",
+  });
+  if (!user?.telegramChatId) return;
   await sendTelegramMessage(
     user.telegramChatId,
     `Lembur Anda (${opts.hours} jam, ${opts.date.toLocaleDateString("id-ID")}) ${status}.`
@@ -103,6 +120,14 @@ export async function notifyLeaveSubmitted(leave: {
     `${requester.name}${requester.company ? ` (${requester.company})` : ""}\n` +
     `${leave.leaveType}\n${range}\n\n` +
     `Web: ${appBaseUrl()}/dashboard/persetujuan`;
+
+  const leavePush = {
+    title: "Pengajuan cuti",
+    body: `${requester.name} — ${leave.leaveType}, ${range}`,
+    url: "/dashboard/persetujuan",
+  };
+  if (leave.needsAtasan && requester.supervisorId) await sendPush([requester.supervisorId], leavePush);
+  else await pushToPermission("leave:approve_hrd", leavePush);
 
   if (leave.needsAtasan && requester.supervisorId) {
     const supervisor = await prisma.user.findUnique({
@@ -139,6 +164,11 @@ export async function notifyLeaveNeedsHrd(leave: {
     `${leave.userName}\n${leave.leaveType}\n${range}\n` +
     (leave.atasanName ? `Sudah disetujui atasan: ${leave.atasanName}\n` : "") +
     `\nWeb: ${appBaseUrl()}/dashboard/persetujuan`;
+  await pushToPermission("leave:approve_hrd", {
+    title: "Cuti menunggu HRD",
+    body: `${leave.userName} — ${leave.leaveType}, ${range}`,
+    url: "/dashboard/persetujuan",
+  });
   for (const h of hrds) {
     await sendTelegramMessage(h.telegramChatId!, body, {
       reply_markup: approveKeyboard("lv", leave.id),
@@ -156,12 +186,13 @@ export async function notifyLeaveDecided(opts: {
     where: { nik: opts.userId },
     select: { telegramChatId: true },
   });
-  if (!user?.telegramChatId) return;
   const msg = opts.approved
     ? opts.stage === "atasan"
       ? `Cuti ${opts.leaveType} disetujui atasan — menunggu HRD.`
       : `Cuti ${opts.leaveType} Anda disetujui ✅`
     : `Cuti ${opts.leaveType} Anda ditolak ❌`;
+  await sendPush([opts.userId], { title: "Status cuti", body: msg, url: "/dashboard/cuti" });
+  if (!user?.telegramChatId) return;
   await sendTelegramMessage(user.telegramChatId, msg);
 }
 
@@ -179,6 +210,11 @@ export async function notifyFundSubmitted(fund: {
     `${fund.title} (${fund.company})\n` +
     `${formatRupiah(fund.totalAmount)}\n\n` +
     `Web: ${appBaseUrl()}/dashboard/keuangan/persetujuan`;
+  await pushToPermission("finance:approve", {
+    title: "Pengajuan dana",
+    body: `${fund.submitterName} — ${fund.title} (${fund.company}), ${formatRupiah(fund.totalAmount)}`,
+    url: "/dashboard/keuangan/persetujuan",
+  });
   for (const a of approvers) {
     await sendTelegramMessage(a.telegramChatId!, body, {
       reply_markup: approveKeyboard("fn", fund.id),
@@ -194,6 +230,11 @@ export async function notifyFundDecided(opts: {
   const user = await prisma.user.findUnique({
     where: { nik: opts.submittedBy },
     select: { telegramChatId: true },
+  });
+  await sendPush([opts.submittedBy], {
+    title: `Pengajuan dana ${opts.approved ? "disetujui" : "ditolak"}`,
+    body: `"${opts.title}" ${opts.approved ? "disetujui ✅" : "ditolak ❌"}.`,
+    url: "/dashboard/keuangan/pengajuan",
   });
   if (!user?.telegramChatId) return;
   await sendTelegramMessage(
@@ -212,6 +253,12 @@ export async function notifyPayrollSlip(opts: {
   const user = await prisma.user.findUnique({
     where: { nik: opts.userId },
     select: { telegramChatId: true, name: true },
+  });
+  // Tanpa nominal: notifikasi tampil di layar kunci
+  await sendPush([opts.userId], {
+    title: "Slip gaji terbit",
+    body: `Slip gaji ${opts.periodLabel} sudah bisa dilihat.`,
+    url: "/dashboard/profil",
   });
   if (!user?.telegramChatId) return;
   await sendTelegramMessage(

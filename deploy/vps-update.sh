@@ -35,6 +35,14 @@ fi
 echo "==> Install dependencies..."
 npm install
 
+echo "==> Kunci push notification (VAPID)..."
+if ! grep -q '^VAPID_PRIVATE_KEY=' .env; then
+  # Dibuat sekali; jangan diganti lagi, karena semua langganan HP terikat ke kunci ini
+  [ -n "$(tail -c1 .env)" ] && echo >> .env
+  node -e "const k=require('web-push').generateVAPIDKeys();console.log('VAPID_PUBLIC_KEY='+k.publicKey+'\nVAPID_PRIVATE_KEY='+k.privateKey)" >> .env
+  echo "    kunci VAPID baru ditambahkan ke .env"
+fi
+
 echo "==> Generate Prisma client..."
 npx prisma generate
 

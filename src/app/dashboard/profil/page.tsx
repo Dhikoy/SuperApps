@@ -15,6 +15,7 @@ import { canRequestCorrection } from "@/lib/attendance-verification";
 import { withReviewerName } from "@/lib/attendance-correction";
 import { SlipGajiProfil } from "@/components/SlipGajiProfil";
 import { TelegramLinkCard } from "@/components/TelegramLinkCard";
+import { PushNotificationCard } from "@/components/PushNotificationCard";
 
 type Props = {
   searchParams: Promise<{ year?: string; month?: string; changePassword?: string }>;
@@ -118,6 +119,8 @@ export default async function ProfilPage({ searchParams }: Props) {
         </p>
         <ChangeUserIdForm currentUserId={session.userId} />
       </Card>
+
+      <PushNotificationCard />
 
       <TelegramLinkCard />
 
