@@ -36,6 +36,7 @@ type CreateForm = {
   joinDate: string;
   bankAccount: string;
   homeAddress: string;
+  phone: string;
 };
 
 const OWNED_LABELS: Record<string, string> = {
@@ -59,6 +60,7 @@ const emptyCreateForm = (): CreateForm => ({
   joinDate: "",
   bankAccount: "",
   homeAddress: "",
+  phone: "",
 });
 
 export function KaryawanManager({
@@ -107,6 +109,7 @@ export function KaryawanManager({
     joinDate: null,
     bankAccount: null,
     homeAddress: null,
+    phone: null,
     flexibleAttendance: false,
     userId: "",
   });
@@ -180,6 +183,7 @@ export function KaryawanManager({
       joinDate: user.joinDate ?? "",
       bankAccount: user.bankAccount ?? "",
       homeAddress: user.homeAddress ?? "",
+      phone: user.phone ?? "",
       flexibleAttendance: user.flexibleAttendance ?? false,
       userId: user.userId,
     });
@@ -207,6 +211,7 @@ export function KaryawanManager({
         joinDate: profileDraft.joinDate || null,
         bankAccount: profileDraft.bankAccount || null,
         homeAddress: profileDraft.homeAddress || null,
+        phone: profileDraft.phone || null,
         flexibleAttendance: profileDraft.flexibleAttendance,
         userId: profileDraft.userId.trim() || undefined,
       }),
@@ -231,6 +236,7 @@ export function KaryawanManager({
                 joinDate: data.joinDate,
                 bankAccount: data.bankAccount,
                 homeAddress: data.homeAddress,
+                phone: data.phone,
                 flexibleAttendance: data.flexibleAttendance ?? false,
                 userId: data.userId ?? u.userId,
               }
@@ -414,6 +420,16 @@ export function KaryawanManager({
                     onChange={(e) => setForm({ ...form, bankAccount: e.target.value })}
                     className={INPUT_CLASS}
                     placeholder="Contoh: 1234567890"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">No. Telepon / WA</label>
+                  <input
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className={INPUT_CLASS}
+                    placeholder="08xxxxxxxxxx"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -636,6 +652,15 @@ export function KaryawanManager({
                   type="text"
                   value={profileDraft.bankAccount ?? ""}
                   onChange={(e) => setProfileDraft({ ...profileDraft, bankAccount: e.target.value || null })}
+                  className={`${INPUT_CLASS} mt-1 font-mono`}
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                No. telepon / WA
+                <input
+                  type="tel"
+                  value={profileDraft.phone ?? ""}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, phone: e.target.value || null })}
                   className={`${INPUT_CLASS} mt-1 font-mono`}
                 />
               </label>

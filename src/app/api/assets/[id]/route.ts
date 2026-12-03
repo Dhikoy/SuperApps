@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/roles";
 import { writeAuditLog } from "@/lib/audit-log";
 import { deleteAssetPhoto } from "@/lib/asset-photo";
+import { parseOptionalDate } from "@/lib/user-profile";
 
 export async function PATCH(
   request: NextRequest,
@@ -33,8 +34,11 @@ export async function PATCH(
         ...(body.usageNote !== undefined ? { usageNote: String(body.usageNote).trim() || null } : {}),
         ...(body.quantity !== undefined ? { quantity: Math.max(1, Number(body.quantity) || 1) } : {}),
         ...(body.userId !== undefined ? { userId: body.userId || null } : {}),
+        ...(body.receivedAt !== undefined ? { receivedAt: parseOptionalDate(body.receivedAt) } : {}),
+        // Tanpa PIC tidak ada tanggal terima
+        ...(body.userId !== undefined && !body.userId ? { receivedAt: null } : {}),
       },
-      include: { user: { select: { name: true } } },
+      include: { user: { select: { name: true, nik: true, phone: true, company: true, jobTitle: true, department: { select: { name: true } } } } },
     });
 
     await writeAuditLog({

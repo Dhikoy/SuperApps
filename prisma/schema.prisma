@@ -136,6 +136,7 @@ model User {
   joinDate      DateTime?
   bankAccount   String?
   homeAddress   String?
+  phone         String?
   flexibleAttendance Boolean @default(false)
   mustChangePassword Boolean @default(false)
   /// Naik setiap sesi dicabut (reset password, keluarkan semua perangkat); token lama ditolak
@@ -273,6 +274,8 @@ model Asset {
   photoPath     String?
   userId        String?
   user          User?    @relation(fields: [userId], references: [nik])
+  /// Tanggal barang diterima penanggung jawab (PIC) saat ini
+  receivedAt    DateTime?
   transfers     AssetTransfer[]
   loanItems     AssetLoanItem[]
   /// Data aset tetap untuk penyusutan (opsional)
@@ -366,7 +369,10 @@ model LeaveRequest {
   startDate          DateTime
   endDate            DateTime
   remarks            String?
+  /// Nama file surat keterangan dokter (data/leave-documents)
   documentAttachment String?
+  /// Karyawan memilih mengirim surat dokter langsung ke HRD (tidak diunggah)
+  documentViaHrd     Boolean        @default(false)
   approvalStatus     ApprovalStatus @default(PENDING)
   atasanApprovedBy   String?
   atasanApprovedAt   DateTime?

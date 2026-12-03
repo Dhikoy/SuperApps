@@ -147,7 +147,7 @@ export async function deleteUserWithRelations(nik: string, opts: { transferTo?: 
     await tx.pph21Profile.deleteMany({ where: { userId: nik } });
     await tx.exitRequest.deleteMany({ where: { userId: nik } });
 
-    await tx.asset.updateMany({ where: { userId: nik }, data: { userId: null } });
+    await tx.asset.updateMany({ where: { userId: nik }, data: { userId: null, receivedAt: null } });
     await tx.user.updateMany({ where: { supervisorId: nik }, data: { supervisorId: null } });
     await tx.department.updateMany({ where: { headNik: nik }, data: { headNik: null } });
 

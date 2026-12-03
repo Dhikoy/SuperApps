@@ -4,6 +4,7 @@ export const USER_PROFILE_SELECT = {
   joinDate: true,
   bankAccount: true,
   homeAddress: true,
+  phone: true,
 } as const;
 
 export type UserProfileFields = {
@@ -11,6 +12,7 @@ export type UserProfileFields = {
   joinDate: string | null;
   bankAccount: string | null;
   homeAddress: string | null;
+  phone: string | null;
 };
 
 export function serializeUserProfile(user: {
@@ -18,12 +20,14 @@ export function serializeUserProfile(user: {
   joinDate?: Date | null;
   bankAccount?: string | null;
   homeAddress?: string | null;
+  phone?: string | null;
 }): UserProfileFields {
   return {
     birthDate: user.birthDate ? user.birthDate.toISOString().slice(0, 10) : null,
     joinDate: user.joinDate ? user.joinDate.toISOString().slice(0, 10) : null,
     bankAccount: user.bankAccount ?? null,
     homeAddress: user.homeAddress ?? null,
+    phone: user.phone ?? null,
   };
 }
 

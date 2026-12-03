@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { name, password, role: requestedRole, company, jobTitle, birthDate, joinDate, bankAccount, homeAddress, userId } =
+  const { name, password, role: requestedRole, company, jobTitle, birthDate, joinDate, bankAccount, homeAddress, phone, userId } =
     await request.json();
 
   if (!name?.trim() || !password) {
@@ -107,6 +107,7 @@ export async function POST(request: NextRequest) {
       joinDate: parseOptionalDate(joinDate) ?? null,
       bankAccount: bankAccount?.trim() || null,
       homeAddress: homeAddress?.trim() || null,
+      phone: phone?.trim() || null,
     },
     select: BASE_USER_SELECT,
   });

@@ -39,6 +39,7 @@ export async function POST(
         where: { id: transfer.assetId },
         data: {
           userId: transfer.toUserId,
+          receivedAt: transfer.toUserId ? new Date() : null,
           warehouse: transfer.toLocation,
           condition: transfer.condition,
         },
