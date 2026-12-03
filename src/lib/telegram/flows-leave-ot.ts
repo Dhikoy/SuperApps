@@ -2,6 +2,7 @@ import { loadPolicy } from "@/lib/payroll-data";
 import { prisma } from "@/lib/prisma";
 import { getActiveLeaveTypes } from "@/lib/leave-types";
 import { requiresAtasanApproval } from "@/lib/leave";
+import { needsDoctorNote } from "@/lib/leave-shared";
 import { hasPermission, type Role } from "@/lib/roles";
 import { sendTelegramMessage } from "@/lib/telegram/client";
 import { clearBotSession, getBotSession, patchBotSession, setBotSession } from "@/lib/telegram/bot-session";
@@ -95,6 +96,8 @@ export async function handleLeaveFlowText(chatId: string, user: UserRef, text: s
       return true;
     }
 
+    // Telegram tidak bisa unggah surat dokter: dicatat dikirim langsung ke HRD
+    const noteViaHrd = needsDoctorNote(leaveType, startDate, endDate);
     const leave = await prisma.leaveRequest.create({
       data: {
         userId: user.id,
@@ -102,6 +105,7 @@ export async function handleLeaveFlowText(chatId: string, user: UserRef, text: s
         startDate,
         endDate,
         remarks,
+        documentViaHrd: noteViaHrd,
       },
     });
     const needsAtasan = await requiresAtasanApproval(leaveType);
@@ -116,7 +120,8 @@ export async function handleLeaveFlowText(chatId: string, user: UserRef, text: s
     await clearBotSession(chatId);
     await sendTelegramMessage(
       chatId,
-      `Cuti diajukan ✅\n${leaveType}\n${startDate.toLocaleDateString("id-ID")} – ${endDate.toLocaleDateString("id-ID")}\nStatus: menunggu persetujuan`
+      `Cuti diajukan ✅\n${leaveType}\n${startDate.toLocaleDateString("id-ID")} – ${endDate.toLocaleDateString("id-ID")}\nStatus: menunggu persetujuan` +
+        (noteViaHrd ? `\n\n⚠️ Izin/sakit lebih dari 3 hari: kirim surat keterangan dokter langsung ke HRD.` : "")
     );
     return true;
   }

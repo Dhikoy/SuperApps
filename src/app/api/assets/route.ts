@@ -4,6 +4,17 @@ import { prisma } from "@/lib/prisma";
 import { canViewAllAssets, hasPermission } from "@/lib/roles";
 import { writeAuditLog } from "@/lib/audit-log";
 import { formatAssetCode, isValidAssetPrefix, nextAssetSeq } from "@/lib/asset-code";
+import { parseOptionalDate } from "@/lib/user-profile";
+
+/** Profil singkat PIC untuk popup di daftar aset */
+const HOLDER_SELECT = {
+  name: true,
+  nik: true,
+  phone: true,
+  company: true,
+  jobTitle: true,
+  department: { select: { name: true } },
+} as const;
 
 export async function GET() {
   const session = await getSession();
@@ -15,7 +26,7 @@ export async function GET() {
   const seeAll = canViewAllAssets(session.role);
   const assets = await prisma.asset.findMany({
     where: seeAll ? undefined : { userId: session.id },
-    include: { user: { select: { name: true, nik: true } } },
+    include: { user: { select: HOLDER_SELECT } },
     orderBy: { createdAt: "desc" },
   });
 
@@ -53,6 +64,7 @@ export async function POST(request: NextRequest) {
     usageNote: String(body.usageNote ?? "").trim() || null,
     quantity,
     userId: body.userId || null,
+    receivedAt: body.userId ? parseOptionalDate(body.receivedAt) ?? new Date() : null,
   };
 
   let asset;
@@ -68,7 +80,7 @@ export async function POST(request: NextRequest) {
     try {
       asset = await prisma.asset.create({
         data: { ...data, serialNumber },
-        include: { user: { select: { name: true } } },
+        include: { user: { select: HOLDER_SELECT } },
       });
       break;
     } catch (err) {

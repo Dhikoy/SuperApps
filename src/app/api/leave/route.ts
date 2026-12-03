@@ -3,6 +3,9 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isActiveLeaveType } from "@/lib/leave-types";
 import { hasPermission } from "@/lib/roles";
+import { randomUUID } from "crypto";
+import { needsDoctorNote } from "@/lib/leave-shared";
+import { saveSignedScan } from "@/lib/asset-transfer-file";
 
 export async function GET() {
   const session = await getSession();
@@ -31,14 +34,39 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { leaveType, startDate, endDate, remarks } = await request.json();
+  // Form web mengirim multipart (bisa berisi surat dokter); JSON tetap diterima
+  const isMultipart = request.headers.get("content-type")?.includes("multipart/form-data");
+  const form = isMultipart ? await request.formData() : null;
+  const body = form ? Object.fromEntries(form) : await request.json();
+  const leaveType = typeof body.leaveType === "string" ? body.leaveType.trim() : "";
+  const { startDate, endDate } = body;
+  const remarks = typeof body.remarks === "string" ? body.remarks : null;
+  const doctorNote = form?.get("doctorNote");
+  const viaHrd = body.documentViaHrd === true || body.documentViaHrd === "true";
 
-  if (!leaveType?.trim()) {
+  if (!leaveType) {
     return NextResponse.json({ error: "Jenis cuti wajib dipilih" }, { status: 400 });
   }
 
-  if (!(await isActiveLeaveType(String(leaveType).trim()))) {
+  if (!(await isActiveLeaveType(leaveType))) {
     return NextResponse.json({ error: "Jenis cuti tidak valid atau sudah dinonaktifkan" }, { status: 400 });
+  }
+
+  const hasFile = doctorNote instanceof File && doctorNote.size > 0;
+  if (needsDoctorNote(leaveType, String(startDate), String(endDate)) && !hasFile && !viaHrd) {
+    return NextResponse.json(
+      { error: "Izin/sakit lebih dari 3 hari wajib melampirkan surat keterangan dokter, atau pilih kirim langsung ke HRD" },
+      { status: 400 }
+    );
+  }
+
+  let documentAttachment: string | null = null;
+  if (hasFile) {
+    try {
+      documentAttachment = await saveSignedScan("leave-documents", randomUUID().replace(/-/g, ""), doctorNote);
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : "Gagal mengunggah surat" }, { status: 400 });
+    }
   }
 
   const leave = await prisma.leaveRequest.create({
@@ -48,6 +76,8 @@ export async function POST(request: NextRequest) {
       startDate: new Date(startDate),
       endDate: new Date(endDate),
       remarks,
+      documentAttachment,
+      documentViaHrd: !documentAttachment && viaHrd,
     },
   });
 

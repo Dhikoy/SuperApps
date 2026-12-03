@@ -5,6 +5,7 @@ import { hasPermission, hasAnyPermission, ATASAN_OVERRIDE_ROLES } from "@/lib/ro
 import { getApprovalFlowLabel, getNextApprovalStageSync, requiresAtasanApprovalSync } from "@/lib/leave";
 import { safeLeaveRequestsPending } from "@/lib/safe-db";
 import { ApprovalActions } from "./ApprovalActions";
+import { LeaveDocumentInfo } from "@/components/LeaveDocumentInfo";
 
 async function getActionableLeaves(sessionId: string, sessionRole: Parameters<typeof hasPermission>[0]) {
   const canAtasan = hasPermission(sessionRole, "leave:approve_atasan");
@@ -99,6 +100,7 @@ export default async function PersetujuanPage() {
                       <span className="text-sm text-slate-500">
                         {req.startDate.toLocaleDateString("id-ID")} — {req.endDate.toLocaleDateString("id-ID")}
                       </span>
+                      <LeaveDocumentInfo leave={req} />
                     </div>
                     {req.remarks && (
                       <p className="mt-3 text-sm text-slate-600 bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">

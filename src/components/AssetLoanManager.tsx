@@ -89,6 +89,9 @@ function filenameFrom(res: Response, fallback: string) {
   return match?.[1] ?? fallback;
 }
 
+/** Tombol aksi baris: sama dengan tombol Edit/Cetak di daftar aset fisik */
+const ACTION = "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition-colors";
+
 export function AssetLoanManager({ currentUserName }: { currentUserName: string }) {
   const { showToast } = useToast();
   const [loans, setLoans] = useState<Loan[]>([]);
@@ -510,10 +513,10 @@ export function AssetLoanManager({ currentUserName }: { currentUserName: string 
                     )}
                   </td>
                   <td className="px-4 py-3 border-t border-slate-100">
-                    <div className="flex flex-col items-start gap-1 text-xs">
+                    <div className="flex flex-wrap gap-1.5 min-w-[13rem] max-w-[17rem]">
                       <button
                         type="button"
-                        className="font-medium text-slate-700"
+                        className={`${ACTION} bg-[#fdf6e8] text-[#503200] ring-[#e8dfd0] hover:bg-[#f7c200]/20`}
                         onClick={() =>
                           downloadForm(loan).catch((err) =>
                             showToast(err instanceof Error ? err.message : "Gagal mengunduh form", "error")
@@ -523,7 +526,13 @@ export function AssetLoanManager({ currentUserName }: { currentUserName: string 
                         Unduh Word
                       </button>
                       {loan.status !== "RETURNED" && (
-                        <label className="font-medium text-orange-700 cursor-pointer">
+                        <label
+                          className={`${ACTION} cursor-pointer ${
+                            loan.status === "PENDING"
+                              ? "bg-orange-600 text-white ring-orange-600 hover:bg-orange-700"
+                              : "bg-white text-orange-700 ring-orange-200 hover:bg-orange-50"
+                          } focus-within:ring-2`}
+                        >
                           {uploadFor === loan.id
                             ? "Mengunggah..."
                             : loan.status === "PENDING"
@@ -532,7 +541,7 @@ export function AssetLoanManager({ currentUserName }: { currentUserName: string 
                           <input
                             type="file"
                             accept="application/pdf,image/jpeg,image/png,image/webp"
-                            className="hidden"
+                            className="sr-only"
                             disabled={uploadFor === loan.id}
                             onChange={(e) => {
                               const file = e.target.files?.[0];
@@ -543,22 +552,22 @@ export function AssetLoanManager({ currentUserName }: { currentUserName: string 
                         </label>
                       )}
                       {loan.signedPath && (
-                        <a href={`/api/assets/loans/${loan.id}/signed`} target="_blank" rel="noreferrer" className="font-medium text-emerald-700">
+                        <a href={`/api/assets/loans/${loan.id}/signed`} target="_blank" rel="noreferrer" className={`${ACTION} bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100`}>
                           Lihat form bertanda tangan
                         </a>
                       )}
                       {loan.status === "PENDING" && (
                         <>
-                          <button type="button" className="text-slate-600" onClick={() => startEdit(loan)}>
+                          <button type="button" className={`${ACTION} bg-white text-slate-700 ring-slate-200 hover:bg-slate-50`} onClick={() => startEdit(loan)}>
                             Ubah
                           </button>
-                          <button type="button" className="text-red-600" onClick={() => cancelLoan(loan)}>
+                          <button type="button" className={`${ACTION} bg-white text-red-600 ring-red-200 hover:bg-red-50`} onClick={() => cancelLoan(loan)}>
                             Batalkan
                           </button>
                         </>
                       )}
                       {loan.status === "ACTIVE" && (
-                        <button type="button" className="text-slate-600" onClick={() => returnLoan(loan)}>
+                        <button type="button" className={`${ACTION} bg-white text-slate-700 ring-slate-200 hover:bg-slate-50`} onClick={() => returnLoan(loan)}>
                           Tandai dikembalikan
                         </button>
                       )}

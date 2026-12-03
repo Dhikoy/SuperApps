@@ -31,6 +31,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         where: { id: item.assetId },
         data: {
           userId: null,
+          receivedAt: null,
           warehouse: !item.previousUserId && item.previousWarehouse ? item.previousWarehouse : "Kantor",
         },
       });

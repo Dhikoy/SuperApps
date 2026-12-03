@@ -66,7 +66,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           });
           await tx.asset.update({
             where: { id: item.assetId },
-            data: { userId: loan.borrowerId, warehouse: loan.borrowerName },
+            data: { userId: loan.borrowerId, warehouse: loan.borrowerName, receivedAt: new Date() },
           });
         }
       }

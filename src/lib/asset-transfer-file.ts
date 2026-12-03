@@ -5,7 +5,7 @@ const DATA_ROOT = path.join(process.cwd(), "data");
 const NAME = /^[A-Za-z0-9]+\.(pdf|jpg|jpeg|png|webp)$/;
 const MAX_BYTES = 8 * 1024 * 1024;
 
-type SignedDir = "asset-transfers" | "asset-loans";
+type SignedDir = "asset-transfers" | "asset-loans" | "leave-documents";
 
 const EXT_BY_TYPE: Record<string, "pdf" | "jpg" | "png" | "webp"> = {
   "application/pdf": "pdf",

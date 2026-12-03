@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getApprovalFlowLabel } from "@/lib/leave-shared";
+import { getApprovalFlowLabel, leaveDayCount, needsDoctorNote } from "@/lib/leave-shared";
 import { INPUT_CLASS } from "@/components/ui";
 import { RichTextEditor } from "@/components/RichTextEditor";
 
@@ -17,6 +17,8 @@ export default function AjukanCutiPage() {
     endDate: "",
     remarks: "",
   });
+  const [doctorNote, setDoctorNote] = useState<File | null>(null);
+  const [viaHrd, setViaHrd] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingTypes, setLoadingTypes] = useState(true);
   const [error, setError] = useState("");
@@ -46,17 +48,20 @@ export default function AjukanCutiPage() {
   }, []);
 
   const selected = leaveTypes.find((t) => t.name === form.leaveType);
+  const noteRequired = Boolean(form.startDate && form.endDate) && needsDoctorNote(form.leaveType, form.startDate, form.endDate);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError("");
 
-    const res = await fetch("/api/leave", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
+    const body = new FormData();
+    Object.entries(form).forEach(([key, value]) => body.append(key, value));
+    if (noteRequired) {
+      if (viaHrd) body.append("documentViaHrd", "true");
+      else if (doctorNote) body.append("doctorNote", doctorNote);
+    }
+    const res = await fetch("/api/leave", { method: "POST", body });
 
     if (!res.ok) {
       const data = await res.json();
@@ -111,6 +116,32 @@ export default function AjukanCutiPage() {
             <input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} className={INPUT_CLASS} required />
           </div>
         </div>
+        {noteRequired && (
+          <fieldset className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+            <legend className="px-1 text-sm font-semibold text-amber-800">Surat keterangan dokter (wajib)</legend>
+            <p className="text-xs text-amber-800">
+              Izin/sakit {leaveDayCount(form.startDate, form.endDate)} hari — lebih dari 3 hari wajib melampirkan surat keterangan dokter.
+            </p>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="radio" name="noteMode" checked={!viaHrd} onChange={() => setViaHrd(false)} />
+              Unggah sekarang (PDF/JPG/PNG, maks 8 MB)
+            </label>
+            {!viaHrd && (
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                onChange={(e) => setDoctorNote(e.target.files?.[0] ?? null)}
+                className="block w-full text-sm"
+                required
+                aria-label="File surat keterangan dokter"
+              />
+            )}
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="radio" name="noteMode" checked={viaHrd} onChange={() => setViaHrd(true)} />
+              Saya kirim langsung ke HRD
+            </label>
+          </fieldset>
+        )}
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Keterangan</label>
           <RichTextEditor

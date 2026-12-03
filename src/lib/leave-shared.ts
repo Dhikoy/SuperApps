@@ -33,3 +33,15 @@ export function getNextApprovalStageSync(
   }
   return "done";
 }
+
+/** Jumlah hari kalender (inklusif) dari tanggal "YYYY-MM-DD" atau Date. */
+export function leaveDayCount(start: string | Date, end: string | Date) {
+  const day = (v: string | Date) => Date.parse(typeof v === "string" ? v.slice(0, 10) : v.toISOString().slice(0, 10));
+  const diff = (day(end) - day(start)) / 86_400_000;
+  return Number.isFinite(diff) ? diff + 1 : 0;
+}
+
+/** Izin/sakit lebih dari 3 hari wajib surat keterangan dokter (unggah, atau kirim langsung ke HRD). */
+export function needsDoctorNote(leaveType: string, start: string | Date, end: string | Date) {
+  return /sakit|izin/i.test(leaveType) && leaveDayCount(start, end) > 3;
+}

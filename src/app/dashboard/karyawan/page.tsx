@@ -28,6 +28,7 @@ export default async function KaryawanPage() {
     joinDate: Date | null;
     bankAccount: string | null;
     homeAddress: string | null;
+    phone: string | null;
     flexibleAttendance: boolean;
     passwordResetRequestedAt: Date | null;
   };

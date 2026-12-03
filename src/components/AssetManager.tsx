@@ -26,8 +26,28 @@ type Asset = {
   usageNote: string | null;
   photoPath: string | null;
   userId: string | null;
-  user: { name: string; nik: string } | null;
+  receivedAt: string | null;
+  user: Holder | null;
 };
+
+type Holder = {
+  name: string;
+  nik: string;
+  phone?: string | null;
+  company?: string | null;
+  jobTitle?: string | null;
+  department?: { name: string } | null;
+};
+
+/** "YYYY-MM-DD" menurut WIB, untuk input tanggal */
+const jakartaDate = (value: string | Date = new Date()) =>
+  new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+
+const formatReceived = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }) : "—";
+
+/** 08xx → 628xx untuk tautan WhatsApp */
+const waNumber = (phone: string) => phone.replace(/\D/g, "").replace(/^0/, "62");
 
 type Employee = { nik: string; name: string; company?: string | null };
 
@@ -41,6 +61,7 @@ type AssetForm = {
   category: string;
   usageNote: string;
   userId: string;
+  receivedAt: string;
 };
 
 const EMPTY_FORM: AssetForm = {
@@ -53,6 +74,7 @@ const EMPTY_FORM: AssetForm = {
   category: "Lainnya",
   usageNote: "",
   userId: "",
+  receivedAt: "",
 };
 
 function locationChoice(warehouse: string, employees: Employee[]) {
@@ -251,6 +273,12 @@ function AssetFields({
   conditions: string[];
   photo: React.ReactNode;
 }) {
+  // Ganti PIC → tanggal terima diisi hari ini (bisa diubah); tanpa PIC → kosong
+  const set = (next: AssetForm) =>
+    onChange({
+      ...next,
+      receivedAt: !next.userId ? "" : next.userId !== value.userId ? jakartaDate() : next.receivedAt,
+    });
   return (
     <div className="space-y-5">
       <Section title="Identitas barang">
@@ -324,13 +352,13 @@ function AssetFields({
             warehouse={value.warehouse}
             employees={employees}
             offices={offices}
-            onChange={(next) => onChange({ ...value, ...next })}
+            onChange={(next) => set({ ...value, ...next })}
           />
         </Field>
         <Field label="Penanggung jawab (PIC)">
           <select
             value={value.userId}
-            onChange={(e) => onChange({ ...value, userId: e.target.value })}
+            onChange={(e) => set({ ...value, userId: e.target.value })}
             className="input-field"
           >
             <option value="">Belum ditugaskan</option>
@@ -340,6 +368,16 @@ function AssetFields({
               </option>
             ))}
           </select>
+        </Field>
+        <Field label="Tanggal diterima PIC" hint={value.userId ? undefined : "Pilih PIC dulu"}>
+          <input
+            type="date"
+            value={value.receivedAt}
+            onChange={(e) => onChange({ ...value, receivedAt: e.target.value })}
+            className="input-field"
+            disabled={!value.userId}
+            max={jakartaDate()}
+          />
         </Field>
         <Field label="Kebutuhan / pemakaian" wide>
           <input
@@ -381,6 +419,7 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
   const [filterWarehouse, setFilterWarehouse] = useState("");
   const [filterCategory, setFilterCategory] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [profileAsset, setProfileAsset] = useState<Asset | null>(null);
 
   const editingAsset = editingId ? assets.find((asset) => asset.id === editingId) ?? null : null;
 
@@ -518,6 +557,7 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
       category: asset.category || "Lainnya",
       usageNote: asset.usageNote ?? "",
       userId: asset.userId ?? "",
+      receivedAt: asset.receivedAt ? jakartaDate(asset.receivedAt) : "",
     });
     setEditPhoto(null);
     setEditPhotoKey((key) => key + 1);
@@ -908,6 +948,15 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
           </Modal>
         )}
 
+        {profileAsset?.user && (
+          <HolderProfile
+            asset={profileAsset}
+            holder={profileAsset.user}
+            otherAssets={assets.filter((a) => a.userId === profileAsset.userId && a.id !== profileAsset.id)}
+            onClose={() => setProfileAsset(null)}
+          />
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm border-collapse">
             <thead>
@@ -922,6 +971,7 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
                 <th className="px-4 py-2.5 font-semibold">Jml</th>
                 <th className="px-4 py-2.5 font-semibold">Kondisi</th>
                 <th className="px-4 py-2.5 font-semibold">Lokasi</th>
+                <th className="px-4 py-2.5 font-semibold">PIC & tgl terima</th>
                 <th className="px-4 py-2.5 font-semibold">Pemakaian</th>
                 <th className="px-4 py-2.5 font-semibold">Aksi</th>
               </tr>
@@ -929,13 +979,13 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-8 text-center text-slate-500">
                     Memuat data...
                   </td>
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-8 text-center text-slate-500">
                     Tidak ada data
                   </td>
                 </tr>
@@ -975,11 +1025,25 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
                       <td className="px-4 py-2.5 border-t border-slate-100">{asset.condition}</td>
                       <td className="px-4 py-2.5 border-t border-slate-100">{asset.warehouse}</td>
                       <td className="px-4 py-2.5 border-t border-slate-100">
-                        <div>{asset.usageNote || "—"}</div>
+                        {asset.user ? (
+                          <button
+                            type="button"
+                            onClick={() => setProfileAsset(asset)}
+                            className="text-left text-sm font-medium text-orange-700 underline decoration-dotted underline-offset-2 hover:text-orange-900"
+                            aria-label={`Lihat profil ${asset.user.name}`}
+                          >
+                            {asset.user.name}
+                          </button>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                         {asset.user && (
-                          <div className="text-xs text-orange-700 font-medium">{asset.user.name}</div>
+                          <div className={`text-[11px] ${asset.receivedAt ? "text-slate-500" : "text-amber-700"}`}>
+                            {asset.receivedAt ? `Diterima ${formatReceived(asset.receivedAt)}` : "Tgl terima belum diisi"}
+                          </div>
                         )}
                       </td>
+                      <td className="px-4 py-2.5 border-t border-slate-100">{asset.usageNote || "—"}</td>
                       <td className="px-4 py-2.5 border-t border-slate-100">
                         <div className="flex items-center gap-1.5 whitespace-nowrap">
                           {canManage && (
@@ -1033,5 +1097,75 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
         />
       </DataTableShell>
     </div>
+  );
+}
+
+/** Popup profil PIC: untuk HR cek siapa pemegang barang tanpa buka menu Karyawan */
+function HolderProfile({
+  asset,
+  holder,
+  otherAssets,
+  onClose,
+}: {
+  asset: Asset;
+  holder: Holder;
+  otherAssets: Asset[];
+  onClose: () => void;
+}) {
+  const rows: [string, React.ReactNode][] = [
+    ["NIK", <span key="nik" className="font-mono">{holder.nik}</span>],
+    ["PT", holder.company || "—"],
+    ["Jabatan", holder.jobTitle || "—"],
+    ["Departemen", holder.department?.name || "—"],
+    [
+      "No. telepon",
+      holder.phone ? (
+        <span key="phone" className="flex flex-wrap gap-3">
+          <a href={`tel:${holder.phone}`} className="font-mono text-[#503200] underline">
+            {holder.phone}
+          </a>
+          <a
+            href={`https://wa.me/${waNumber(holder.phone)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-emerald-700 underline"
+          >
+            WhatsApp
+          </a>
+        </span>
+      ) : (
+        <span key="phone" className="text-slate-400">Belum diisi (isi di menu Karyawan)</span>
+      ),
+    ],
+    [`Terima ${asset.laptop}`, formatReceived(asset.receivedAt)],
+  ];
+  return (
+    <Modal title={holder.name} subtitle="Penanggung jawab (PIC) aset" onClose={onClose}>
+      <dl className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="grid grid-cols-[8.5rem_1fr] gap-3 px-3 py-2">
+            <dt className="text-slate-500">{label}</dt>
+            <dd className="text-slate-900 min-w-0 break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {otherAssets.length > 0 && (
+        <div>
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#503200]">
+            Aset lain yang dipegang ({otherAssets.length})
+          </p>
+          <ul className="space-y-1 text-sm">
+            {otherAssets.map((a) => (
+              <li key={a.id} className="flex justify-between gap-3">
+                <span className="truncate">
+                  {a.laptop} <span className="font-mono text-xs text-slate-500">{a.serialNumber}</span>
+                </span>
+                <span className="shrink-0 text-xs text-slate-500">{formatReceived(a.receivedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Modal>
   );
 }

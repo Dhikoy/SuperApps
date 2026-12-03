@@ -46,6 +46,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     body.joinDate !== undefined ||
     body.bankAccount !== undefined ||
     body.homeAddress !== undefined ||
+    body.phone !== undefined ||
     body.flexibleAttendance !== undefined ||
     body.userId !== undefined ||
     body.jobTitle !== undefined;
@@ -104,6 +105,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   }
   if (body.homeAddress !== undefined) {
     data.homeAddress = body.homeAddress?.trim() || null;
+  }
+  if (body.phone !== undefined) {
+    data.phone = String(body.phone ?? "").trim().slice(0, 30) || null;
   }
   if (body.flexibleAttendance !== undefined) {
     data.flexibleAttendance = Boolean(body.flexibleAttendance);

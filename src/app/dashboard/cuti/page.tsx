@@ -13,6 +13,7 @@ import { hasPermission } from "@/lib/roles";
 import { getApprovalFlowLabel } from "@/lib/leave";
 import { safeLeaveRequestsAll } from "@/lib/safe-db";
 import { RichTextView } from "@/components/RichTextView";
+import { LeaveDocumentInfo } from "@/components/LeaveDocumentInfo";
 
 export default async function CutiPage() {
   const session = await getSession();
@@ -79,6 +80,9 @@ export default async function CutiPage() {
                   </TableCell>
                   <TableCell label="Keterangan" className="text-slate-500">
                     <RichTextView html={req.remarks} empty="-" />
+                    <div className="mt-1">
+                      <LeaveDocumentInfo leave={req} />
+                    </div>
                   </TableCell>
                   <TableCell label="Alur" className="text-xs text-slate-500 hidden md:table-cell">
                     {getApprovalFlowLabel(req.leaveType)}
