@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { AssetTransferPanel } from "@/components/AssetTransferPanel";
 import { Modal } from "@/components/ui/Modal";
-import { printAssetLabels } from "@/lib/print-asset-labels";
+import { MAX_LABEL_ASSETS, printAssetLabels } from "@/lib/print-asset-labels";
+import { ASSET_CATEGORIES, summarizeByCategory } from "@/lib/asset-category";
 import { assetCodePrefix, formatAssetCode, nextAssetSeq } from "@/lib/asset-code";
 import {
   DataTablePagination,
@@ -49,7 +50,7 @@ const EMPTY_FORM: AssetForm = {
   warehouse: "Kantor",
   specification: "",
   quantity: "1",
-  category: "Asset Kantor",
+  category: "Lainnya",
   usageNote: "",
   userId: "",
 };
@@ -266,17 +267,19 @@ function AssetFields({
         <Field label="Kode / serial" required>
           {codeInput}
         </Field>
-        <Field label="Jenis inventaris">
-          <input
+        <Field label="Kategori">
+          <select
             value={value.category}
             onChange={(e) => onChange({ ...value, category: e.target.value })}
             className="input-field"
-            list="asset-categories"
-          />
-          <datalist id="asset-categories">
-            <option value="Asset Kantor" />
-            <option value="Asset Ruko" />
-          </datalist>
+          >
+            {/* Kategori lama yang tidak ada di daftar tetap ditampilkan agar tidak hilang saat disimpan */}
+            {[...new Set([...ASSET_CATEGORIES, value.category].filter(Boolean))].map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label="Spesifikasi" wide>
           <input
@@ -376,6 +379,8 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
   const [filterCondition, setFilterCondition] = useState("");
   const [filterAssignment, setFilterAssignment] = useState("");
   const [filterWarehouse, setFilterWarehouse] = useState("");
+  const [filterCategory, setFilterCategory] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
 
   const editingAsset = editingId ? assets.find((asset) => asset.id === editingId) ?? null : null;
 
@@ -410,9 +415,12 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
       if (filterAssignment === "assigned" && !a.userId) return false;
       if (filterAssignment === "unassigned" && a.userId) return false;
       if (filterWarehouse && a.warehouse !== filterWarehouse) return false;
+      if (filterCategory && (a.category?.trim() || "Tanpa kategori") !== filterCategory) return false;
       return true;
     });
-  }, [table.filtered, filterCondition, filterAssignment, filterWarehouse]);
+  }, [table.filtered, filterCondition, filterAssignment, filterWarehouse, filterCategory]);
+
+  const categorySummary = useMemo(() => summarizeByCategory(assets), [assets]);
 
   const totalPages = Math.max(1, Math.ceil(displayed.length / table.pageSize));
   const currentPage = Math.min(table.page, totalPages);
@@ -507,7 +515,7 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
       warehouse: asset.warehouse,
       specification: asset.specification ?? "",
       quantity: String(asset.quantity ?? 1),
-      category: asset.category ?? "",
+      category: asset.category || "Lainnya",
       usageNote: asset.usageNote ?? "",
       userId: asset.userId ?? "",
     });
@@ -555,6 +563,7 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
       return;
     }
     showToast("Aset dihapus", "success");
+    setSelected((prev) => prev.filter((x) => x !== id));
     if (editingId === id) closeEdit();
     load();
   }
@@ -565,8 +574,7 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
       serialNumber: asset.serialNumber,
       specification: asset.specification,
       quantity: asset.quantity,
-      condition: asset.condition,
-      warehouse: asset.warehouse,
+      category: asset.category,
     };
   }
 
@@ -575,12 +583,21 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
     if (!ok) showToast("Izinkan pop-up untuk mencetak label", "error");
   }
 
-  function printFiltered() {
-    if (displayed.length === 0) {
-      showToast("Tidak ada aset untuk dicetak", "error");
+  function toggleSelected(id: string) {
+    if (!selected.includes(id) && selected.length >= MAX_LABEL_ASSETS) {
+      showToast(`Maksimal ${MAX_LABEL_ASSETS} aset sekali cetak`, "error");
       return;
     }
-    const ok = printAssetLabels(displayed.map(toLabel));
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function printSelected() {
+    const items = assets.filter((asset) => selected.includes(asset.id));
+    if (items.length === 0) {
+      showToast(`Centang aset yang mau dicetak (maks. ${MAX_LABEL_ASSETS})`, "error");
+      return;
+    }
+    const ok = printAssetLabels(items.map(toLabel));
     if (!ok) showToast("Izinkan pop-up untuk mencetak label", "error");
   }
 
@@ -624,6 +641,36 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
           <h2 className="text-base font-semibold text-slate-900">Daftar Aset Fisik</h2>
           <p className="text-xs text-slate-500 mt-0.5">Inventaris kantor: perangkat, perabot, dan barang fisik</p>
         </div>
+
+        {/* Ringkasan per kategori; klik untuk menyaring tabel */}
+        {categorySummary.length > 0 && (
+          <div className="flex gap-2 overflow-x-auto border-b border-slate-200 px-4 py-3">
+            {[{ category: "", items: assets.length, units: assets.reduce((n, a) => n + (a.quantity || 1), 0) }, ...categorySummary].map(
+              (s) => {
+                const active = filterCategory === s.category;
+                return (
+                  <button
+                    key={s.category || "semua"}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setFilterCategory(s.category);
+                      table.setPage(1);
+                    }}
+                    className={`shrink-0 rounded-xl px-3 py-2 text-left ring-1 transition-colors ${
+                      active ? "bg-[#503200] text-white ring-[#503200]" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold">{s.category || "Semua"}</span>
+                    <span className={`block text-[11px] ${active ? "text-white/75" : "text-slate-500"}`}>
+                      {s.items} jenis · {s.units} unit
+                    </span>
+                  </button>
+                );
+              }
+            )}
+          </div>
+        )}
 
         <DataTableToolbar
           search={table.search}
@@ -690,10 +737,23 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
                   <Icon d={ICONS.download} />
                   {exporting ? "Mengekspor..." : "Export XLS"}
                 </button>
-                <button type="button" onClick={printFiltered} className="btn-secondary gap-1.5 !px-3 !py-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={printSelected}
+                  className="btn-secondary gap-1.5 !px-3 !py-1.5 text-xs"
+                >
                   <Icon d={ICONS.print} />
-                  Cetak label
+                  Cetak stiker ({selected.length}/{MAX_LABEL_ASSETS})
                 </button>
+                {selected.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelected([])}
+                    className="rounded-lg px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
+                  >
+                    Batal pilih
+                  </button>
+                )}
               </div>
               {/* Kelola: mengubah data */}
               {canManage && (
@@ -852,6 +912,9 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
+                <th className="pl-4 pr-1 py-2.5 font-semibold">
+                  <span className="sr-only">Pilih untuk cetak stiker</span>
+                </th>
                 <th className="px-4 py-2.5 font-semibold">Foto</th>
                 <th className="px-4 py-2.5 font-semibold">Nama barang</th>
                 <th className="px-4 py-2.5 font-semibold">Kode</th>
@@ -866,13 +929,13 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
                     Memuat data...
                   </td>
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
                     Tidak ada data
                   </td>
                 </tr>
@@ -880,6 +943,15 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
                 pageRows.map((asset, i) =>
                   (
                     <tr key={asset.id} className={i % 2 === 0 ? "bg-white" : "bg-slate-50/80"}>
+                      <td className="pl-4 pr-1 py-2.5 border-t border-slate-100">
+                        <input
+                          type="checkbox"
+                          checked={selected.includes(asset.id)}
+                          onChange={() => toggleSelected(asset.id)}
+                          aria-label={`Pilih ${asset.laptop} untuk cetak stiker`}
+                          className="h-4 w-4 accent-[#503200]"
+                        />
+                      </td>
                       <td className="px-4 py-2.5 border-t border-slate-100">
                         {asset.photoPath ? (
                           <a href={`/api/asset-photos/${asset.photoPath}`} target="_blank" rel="noreferrer">
@@ -893,7 +965,10 @@ export function AssetManager({ canManage }: { canManage: boolean }) {
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 border-t border-slate-100 font-medium">{asset.laptop}</td>
+                      <td className="px-4 py-2.5 border-t border-slate-100">
+                        <div className="font-medium">{asset.laptop}</div>
+                        {asset.category && <div className="text-[11px] text-slate-500">{asset.category}</div>}
+                      </td>
                       <td className="px-4 py-2.5 border-t border-slate-100 font-mono text-xs">{asset.serialNumber}</td>
                       <td className="px-4 py-2.5 border-t border-slate-100">{asset.specification || "—"}</td>
                       <td className="px-4 py-2.5 border-t border-slate-100">{asset.quantity ?? 1}</td>
