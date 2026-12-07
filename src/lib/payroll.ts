@@ -3,6 +3,31 @@ import { getPeriodRange } from "@/lib/period";
 import { getDefaultPolicy, type PayrollPolicyConfig } from "@/lib/payroll-policy";
 import { isNationalHoliday, toDateKey } from "@/lib/holidays";
 import { resolvePenaltyDeduction, type PenaltyPayrollResult, type PenaltyPayrollState } from "@/lib/penalty";
+import { calcBpjsContribution, type BpjsRates } from "@/lib/bpjs";
+import { calcPph21Monthly } from "@/lib/pph21";
+
+/** Biaya transfer gaji (online), ditanggung perusahaan: ditambahkan ke gaji. */
+export const PAYROLL_ADMIN_FEE = 2_500;
+/** Tarif lembur per jam = gaji pokok ÷ 173 (semua PT, sesuai format HR). */
+const OVERTIME_DIVISOR = 173;
+
+export const DEDUCTION_KEYS = ["absence", "bpjsKes", "bpjsTk", "pph21", "penalty", "manual"] as const;
+export type DeductionKey = (typeof DEDUCTION_KEYS)[number];
+
+export type PayrollDeduction = {
+  key: DeductionKey;
+  label: string;
+  amount: number;
+  /** Dinyatakan tidak valid oleh HR: tampil di preview, tidak mengurangi gaji */
+  waived: boolean;
+  detail: string | null;
+};
+
+export type PayrollApproval = {
+  status: "PENDING" | "APPROVED" | "CHANGED";
+  by: string | null;
+  at: string | null;
+};
 
 export type AttendanceSummary = {
   totalHadir: number;
@@ -31,7 +56,22 @@ export type PayrollLineItem = {
   gajiPeriod: number;
   penalty: PenaltyPayrollResult;
   adjustment: PayrollAdjustmentAmounts;
+  /** Hari kerja standar periode ini (21/22 untuk 5 hari kerja, 26 untuk 6 hari/shift) */
+  standardWorkDays: number;
+  /** Hari masuk: otomatis dari presensi, atau diisi manual HR */
+  workDays: { auto: number; used: number; manual: boolean };
+  absence: { days: number; dailyRate: number; exempt: boolean; dates: { date: string; status: string }[] };
+  /** Upah harian untuk hari masuk di atas standar (mode DAILY) */
+  extraPay: number;
+  adminFee: number;
+  /** Total sebelum potongan */
+  grossPay: number;
+  deductions: PayrollDeduction[];
+  /** Potongan yang berlaku (tanpa yang dibatalkan HR) */
+  totalDeductions: number;
+  /** Gaji diterima = grossPay − totalDeductions */
   totalGaji: number;
+  approval: PayrollApproval;
   calculationMode: PayrollCalculationMode | null;
 };
 
@@ -40,6 +80,11 @@ export type PayrollAdjustmentAmounts = {
   mealAllowance: number;
   deduction: number;
   note: string | null;
+  workDaysOverride?: number | null;
+  waived?: DeductionKey[];
+  approvedTotal?: number | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
 };
 
 export const EMPTY_ADJUSTMENT: PayrollAdjustmentAmounts = {
@@ -49,8 +94,18 @@ export const EMPTY_ADJUSTMENT: PayrollAdjustmentAmounts = {
   note: null,
 };
 
-export function adjustmentNet(adjustment: PayrollAdjustmentAmounts): number {
-  return adjustment.allowance + adjustment.mealAllowance - adjustment.deduction;
+export function parseWaived(raw: string | null | undefined): DeductionKey[] {
+  return (raw ?? "").split(",").filter((k): k is DeductionKey => (DEDUCTION_KEYS as readonly string[]).includes(k));
+}
+
+/**
+ * Hari kerja standar. 5 hari kerja: periode 31 hari → 22, 30 hari → 21; tanggal merah tidak mengurangi.
+ * 6 hari/shift: tetap sesuai kebijakan (26).
+ */
+export function standardWorkDaysFor(policy: PayrollPolicyConfig, periodDays: number) {
+  if (policy.workDaysPattern !== "MON_FRI") return policy.standardWorkDays;
+  // shortcut: periode Februari (28/29 hari) dihitung 20 hari, sampai HR menetapkan aturannya
+  return periodDays >= 31 ? 22 : periodDays === 30 ? 21 : 20;
 }
 
 export function summarizeAttendance(
@@ -94,27 +149,6 @@ export function calcOvertimePay(
   };
 }
 
-export function calcGajiPeriod(
-  gajiPokok: number,
-  policy: PayrollPolicyConfig,
-  hariKerjaAktual: number
-): { tarifDasar: number; gajiPeriod: number } {
-  if (policy.calculationMode === "DAILY") {
-    const tarifDasar = gajiPokok / policy.salaryDivisor;
-    return {
-      tarifDasar: Math.round(tarifDasar),
-      gajiPeriod: Math.round(tarifDasar * hariKerjaAktual),
-    };
-  }
-
-  // BCI (HOURLY): gaji pokok penuh per periode + lembur terpisah
-  const tarifDasar = gajiPokok / policy.salaryDivisor;
-  return {
-    tarifDasar: Math.round(tarifDasar),
-    gajiPeriod: Math.round(gajiPokok),
-  };
-}
-
 export function resolveOvertimeType(
   date: Date,
   holidayDates: Set<string>,
@@ -130,45 +164,82 @@ export function buildPayrollLineItem(input: {
   userId: string;
   company: string | null;
   gajiPokok: number;
-  attendances: { status: string }[];
+  attendances: { status: string; date?: Date }[];
   overtimes: { hours: number; type: OvertimeType }[];
+  /** Panjang periode cut-off (hari), menentukan 21/22 hari kerja */
+  periodDays: number;
   policyOverride?: PayrollPolicyConfig | null;
   penalty?: PenaltyPayrollState | null;
   adjustment?: PayrollAdjustmentAmounts | null;
+  /** HR memilih karyawan ini tidak dipotong karena hari tidak masuk */
+  noAbsenceCut?: boolean;
+  bpjs?: (BpjsRates & { bpjsKes: string | null; bpjsTk: string | null }) | null;
+  ptkpStatus?: string | null;
 }): PayrollLineItem {
   const policy = input.policyOverride ?? getDefaultPolicy(input.company);
   const attendance = summarizeAttendance(input.attendances);
   const penalty = resolvePenaltyDeduction(input.penalty);
   const adjustment = input.adjustment ?? EMPTY_ADJUSTMENT;
+  const waived = new Set(adjustment.waived ?? []);
+  const hasSalary = Boolean(policy) && input.gajiPokok > 0;
+  const gajiPokok = hasSalary ? input.gajiPokok : 0;
 
-  if (!policy || input.gajiPokok <= 0) {
-    return {
-      nik: input.nik,
-      name: input.name,
-      userId: input.userId,
-      company: input.company,
-      gajiPokok: input.gajiPokok,
-      policy,
-      attendance,
-      overtime: { totalHours: 0, weekdayHours: 0, holidayHours: 0, tunjanganLembur: 0 },
-      tarifDasar: 0,
-      gajiPeriod: 0,
-      penalty,
-      adjustment,
-      totalGaji: adjustmentNet(adjustment) - penalty.amount,
-      calculationMode: policy?.calculationMode ?? null,
-    };
+  const standard = hasSalary ? standardWorkDaysFor(policy!, input.periodDays) : 0;
+  const manual = adjustment.workDaysOverride != null;
+  const used = manual ? adjustment.workDaysOverride! : attendance.hariKerjaAktual;
+  const dailyRate = standard ? gajiPokok / standard : 0;
+  const missingDays = Math.max(0, standard - used);
+  // Upah harian (6 hari/shift) tetap dibayar untuk hari masuk di atas standar
+  const extraPay = policy?.calculationMode === "DAILY" ? Math.round(dailyRate * Math.max(0, used - standard)) : 0;
+  const absenceDates = input.attendances
+    .filter((a) => a.date && (a.status === "IZIN" || a.status === "ALPHA"))
+    .map((a) => ({ date: toDateKey(a.date!), status: a.status }))
+    .sort((x, y) => x.date.localeCompare(y.date));
+
+  const overtime = hasSalary
+    ? calcOvertimePay(gajiPokok, { ...policy!, salaryDivisor: OVERTIME_DIVISOR }, input.overtimes)
+    : { totalHours: 0, weekdayHours: 0, holidayHours: 0, tunjanganLembur: 0 };
+  const adminFee = hasSalary ? PAYROLL_ADMIN_FEE : 0;
+
+  const deductions: PayrollDeduction[] = [];
+  const add = (key: DeductionKey, label: string, amount: number, detail: string | null = null) => {
+    if (amount > 0) deductions.push({ key, label, amount: Math.round(amount), waived: waived.has(key), detail });
+  };
+  if (!input.noAbsenceCut) {
+    add(
+      "absence",
+      `Tidak masuk ${missingDays} hari`,
+      dailyRate * missingDays,
+      `Masuk ${used} dari ${standard} hari kerja${manual ? " (diisi manual HR)" : ""} × Rp${Math.round(dailyRate).toLocaleString("id-ID")}/hari`
+    );
   }
+  const absenceCut = deductions.find((d) => d.key === "absence" && !d.waived)?.amount ?? 0;
+  const gajiPeriod = Math.round(gajiPokok - absenceCut + extraPay);
 
-  const { tarifDasar, gajiPeriod } = calcGajiPeriod(
-    input.gajiPokok,
-    policy,
-    attendance.hariKerjaAktual
-  );
-  const overtime =
-    policy.calculationMode === "HOURLY"
-      ? calcOvertimePay(input.gajiPokok, policy, input.overtimes)
-      : { totalHours: 0, weekdayHours: 0, holidayHours: 0, tunjanganLembur: 0 };
+  if (hasSalary && input.bpjs) {
+    const bpjs = calcBpjsContribution(gajiPokok, input.bpjs);
+    if (input.bpjs.bpjsKes?.trim()) add("bpjsKes", "BPJS Kesehatan", bpjs.kesEmployee, `${input.bpjs.kesEmployee}% × gaji pokok`);
+    if (input.bpjs.bpjsTk?.trim()) add("bpjsTk", "BPJS Ketenagakerjaan", bpjs.tkEmployee, `${input.bpjs.tkEmployee}% × gaji pokok`);
+  }
+  const taxable = gajiPeriod + overtime.tunjanganLembur + adjustment.allowance + adjustment.mealAllowance;
+  if (input.ptkpStatus && taxable > 0) {
+    add("pph21", "PPh 21", calcPph21Monthly(taxable, input.ptkpStatus).pphBulanan, `PTKP ${input.ptkpStatus}`);
+  }
+  add("penalty", "Potongan penalti", penalty.amount, penalty.slipLabel);
+  add("manual", "Potongan lain", adjustment.deduction, adjustment.note);
+
+  const grossPay = gajiPokok + extraPay + overtime.tunjanganLembur + adjustment.allowance + adjustment.mealAllowance + adminFee;
+  const totalDeductions = deductions.filter((d) => !d.waived).reduce((sum, d) => sum + d.amount, 0);
+  const totalGaji = Math.round(grossPay - totalDeductions);
+
+  const approval: PayrollApproval =
+    adjustment.approvedTotal == null
+      ? { status: "PENDING", by: null, at: null }
+      : {
+          status: Math.abs(adjustment.approvedTotal - totalGaji) < 1 ? "APPROVED" : "CHANGED",
+          by: adjustment.approvedBy ?? null,
+          at: adjustment.approvedAt ?? null,
+        };
 
   return {
     nik: input.nik,
@@ -179,12 +250,21 @@ export function buildPayrollLineItem(input: {
     policy,
     attendance,
     overtime,
-    tarifDasar,
+    tarifDasar: Math.round(dailyRate),
     gajiPeriod,
     penalty,
     adjustment,
-    totalGaji: gajiPeriod + overtime.tunjanganLembur + adjustmentNet(adjustment) - penalty.amount,
-    calculationMode: policy.calculationMode,
+    standardWorkDays: standard,
+    workDays: { auto: attendance.hariKerjaAktual, used, manual },
+    absence: { days: missingDays, dailyRate: Math.round(dailyRate), exempt: Boolean(input.noAbsenceCut), dates: absenceDates },
+    extraPay,
+    adminFee,
+    grossPay,
+    deductions,
+    totalDeductions,
+    totalGaji,
+    approval,
+    calculationMode: policy?.calculationMode ?? null,
   };
 }
 

@@ -28,6 +28,39 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   ATM: "ATM",
 };
 
+/** Pilihan bank untuk "Sumber" rincian pembayaran */
+export const PAYMENT_BANKS = [
+  "BCA",
+  "Mandiri",
+  "BNI",
+  "BRI",
+  "BSI",
+  "BTN",
+  "CIMB Niaga",
+  "Permata",
+  "Danamon",
+  "OCBC",
+  "Maybank",
+  "Bank DKI",
+  "BJB",
+  "Bank Jago",
+  "SeaBank",
+] as const;
+
+/** Sumber pembayaran disimpan satu teks: "BCA a.n. Brown Cinnamons International" */
+export function formatPaymentSource(bank: string, sender: string): string {
+  const b = bank.trim();
+  const s = sender.trim();
+  if (b && s) return `${b} a.n. ${s}`;
+  return b || (s ? `a.n. ${s}` : "");
+}
+
+export function parsePaymentSource(raw: string | null | undefined): { bank: string; sender: string } {
+  const text = (raw ?? "").trim();
+  const m = text.match(/^(.*?)s*a.n.s*(.*)$/);
+  return m ? { bank: m[1].trim(), sender: m[2].trim() } : { bank: text, sender: "" };
+}
+
 const ROMAN_MONTHS = [
   "I",
   "II",

@@ -57,6 +57,10 @@ export type Permission =
   | "stock:manage"
   | "settings:manage"
   | "digital_assets:manage"
+  /** Arsip Data/Dokumen: lihat & unduh — hanya HRD, Keuangan, IT (+ Super Admin) */
+  | "archive:view"
+  /** Arsip Data/Dokumen: unggah, ubah, hapus */
+  | "archive:manage"
   /** Tambah & ubah master PT (tanpa hapus) */
   | "companies:manage";
 
@@ -93,6 +97,8 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "stock:manage",
     "settings:manage",
     "digital_assets:manage",
+    "archive:view",
+    "archive:manage",
   ],
   ADMIN: [
     "dashboard:view",
@@ -156,6 +162,8 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "hr:view",
     "hr:manage",
     "stock:manage",
+    "archive:view",
+    "archive:manage",
   ],
   KEUANGAN: [
     "dashboard:view",
@@ -178,6 +186,8 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "digital_assets:manage",
     "hr:view",
     "companies:manage",
+    "archive:view",
+    "archive:manage",
   ],
   LEAD: [
     "dashboard:view",
@@ -364,6 +374,7 @@ export const NAV_ITEMS: NavItem[] = [
     anyOf: ["finance:view", "stock:manage"],
     icon: "laptop",
   },
+  { href: "/dashboard/arsip", label: "Arsip Data/Dokumen", permission: "archive:view", icon: "archive" },
   { href: "/dashboard/aset", label: "Aset", permission: "assets:view", icon: "laptop" },
   {
     href: "/dashboard/task",

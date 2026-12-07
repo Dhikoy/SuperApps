@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 import { MONTHS_ID } from "@/lib/period";
 import { formatRupiah } from "@/lib/payroll-policy";
 import { SlipAdjustmentRows } from "@/components/SlipAdjustmentRows";
@@ -18,6 +19,11 @@ type PayrollItem = {
   attendance: { hariKerjaAktual: number };
   overtime: { tunjanganLembur: number };
   gajiPeriod: number;
+  adminFee: number;
+  extraPay: number;
+  standardWorkDays: number;
+  workDays: { used: number };
+  deductions: { key: string; label: string; amount: number; waived: boolean }[];
   totalGaji: number;
   penalty?: { slipLabel: string | null; warning: string | null; amount: number };
   adjustment?: { allowance: number; mealAllowance: number; deduction: number; note: string | null };
@@ -60,23 +66,25 @@ export default function SlipGajiPage() {
         <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="input-field w-28" />
       </div>
 
-      <p className="text-sm text-slate-500 print:hidden">Periode: {periodLabel}</p>
+      <p className="text-sm text-slate-500 print:hidden">Periode: {periodLabel} — klik nama karyawan untuk melihat slip</p>
 
       <div className="grid sm:grid-cols-2 gap-3 print:hidden">
         {items.map((item) => (
           <button
             key={item.nik}
             onClick={() => setSelected(item)}
-            className={`rounded-xl border px-4 py-3 text-left transition-colors ${selected?.nik === item.nik ? "border-blue-400 bg-blue-50" : "bg-white hover:bg-slate-50"}`}
+            className="rounded-xl border bg-white px-4 py-3 text-left transition-colors hover:border-orange-300 hover:bg-orange-50/50"
           >
             <p className="font-medium text-slate-900">{item.name}</p>
+            <p className="text-xs text-slate-400">NIK {item.nik}</p>
             <p className="text-sm text-slate-500">{item.company} · {formatRupiah(item.totalGaji)}</p>
           </button>
         ))}
       </div>
 
       {selected && (
-        <div className="rounded-xl border bg-white p-8 max-w-md mx-auto" id="slip-gaji">
+        <Modal title={selected.name} subtitle={`Slip gaji · ${periodLabel}`} onClose={() => setSelected(null)}>
+        <div className="print-area rounded-xl border bg-white p-6" id="slip-gaji">
           <div className="text-center border-b pb-4 mb-4">
             <h2 className="text-lg font-bold">SLIP GAJI</h2>
             <p className="text-sm text-slate-500">BCI Group — {periodLabel}</p>
@@ -85,12 +93,11 @@ export default function SlipGajiPage() {
             <div className="flex justify-between"><span>Nama</span><strong>{selected.name}</strong></div>
             <div className="flex justify-between"><span>NIK</span><span>{selected.nik}</span></div>
             <div className="flex justify-between"><span>Perusahaan</span><span>{selected.company}</span></div>
-            <div className="flex justify-between"><span>Hari Kerja</span><span>{selected.attendance.hariKerjaAktual}</span></div>
+            <div className="flex justify-between"><span>Hari Masuk</span><span>{selected.workDays.used} / {selected.standardWorkDays}</span></div>
             <hr className="my-3" />
             <div className="flex justify-between"><span>Gaji Pokok</span><span>{formatRupiah(selected.gajiPokok)}</span></div>
-            <div className="flex justify-between"><span>Gaji Periode</span><span>{formatRupiah(selected.gajiPeriod)}</span></div>
             <div className="flex justify-between"><span>Tunjangan Lembur</span><span>{formatRupiah(selected.overtime.tunjanganLembur)}</span></div>
-            <SlipAdjustmentRows adjustment={selected.adjustment} penaltyAmount={selected.penalty?.amount ?? 0} />
+            <SlipAdjustmentRows adjustment={selected.adjustment} adminFee={selected.adminFee} extraPay={selected.extraPay} deductions={selected.deductions} />
             {selected.penalty?.slipLabel && (
               <p className="text-right text-xs text-slate-500">{selected.penalty.slipLabel}</p>
             )}
@@ -102,6 +109,7 @@ export default function SlipGajiPage() {
           </div>
           <button onClick={printSlip} className="btn-primary w-full mt-6 print:hidden">Cetak Slip</button>
         </div>
+        </Modal>
       )}
     </div>
   );

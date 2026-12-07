@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { year, month, company, cashAccount, withholding } = await request.json();
+  const { year, month, company, cashAccount } = await request.json();
   const y = Number(year) || new Date().getFullYear();
   const m = Number(month) || new Date().getMonth() + 1;
   const pt = (company ?? "ALL").toUpperCase();
@@ -23,8 +23,7 @@ export async function POST(request: NextRequest) {
       m,
       pt,
       session.nik,
-      typeof cashAccount === "string" ? cashAccount : null,
-      withholding === true
+      typeof cashAccount === "string" ? cashAccount : null
     );
     void import("@/lib/telegram/commands").then(({ notifySlipsAfterPayrollPost }) =>
       notifySlipsAfterPayrollPost(y, m, pt)

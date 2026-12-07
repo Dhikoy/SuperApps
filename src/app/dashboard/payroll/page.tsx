@@ -1,11 +1,15 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Modal } from "@/components/ui/Modal";
 import { MONTHS_ID } from "@/lib/period";
 import { formatRupiah } from "@/lib/payroll-policy";
 import { CompanySelect } from "@/components/CompanySelect";
 import { AccountSelect } from "@/components/accounting/AccountSelect";
 import { DEFAULT_ACCOUNTS } from "@/lib/accounting/constants";
+import { RupiahInput } from "@/components/RupiahInput";
+
+type Deduction = { key: string; label: string; amount: number; waived: boolean; detail: string | null };
 
 type PayrollItem = {
   nik: string;
@@ -14,28 +18,42 @@ type PayrollItem = {
   company: string | null;
   gajiPokok: number;
   policy: { company: string; standardWorkDays: number; calculationMode: string } | null;
-  attendance: { hariKerjaAktual: number; totalHadir: number; totalTerlambat: number };
   overtime: { totalHours: number; tunjanganLembur: number };
-  tarifDasar: number;
-  gajiPeriod: number;
   totalGaji: number;
-  penalty: { points: number; amount: number; warning: string | null; slipLabel: string | null };
-  adjustment: Adjustment;
+  penalty: { warning: string | null };
+  adjustment: { allowance: number; mealAllowance: number; deduction: number; note: string | null };
+  standardWorkDays: number;
+  workDays: { auto: number; used: number; manual: boolean };
+  absence: { days: number; dailyRate: number; exempt: boolean; dates: { date: string; status: string }[] };
+  extraPay: number;
+  adminFee: number;
+  grossPay: number;
+  deductions: Deduction[];
+  totalDeductions: number;
+  approval: { status: "PENDING" | "APPROVED" | "CHANGED"; by: string | null; at: string | null };
+  leaves: { leaveType: string; start: string; end: string; doctorNote: "uploaded" | "via-hrd" | null }[];
 };
 
-type Adjustment = { allowance: number; mealAllowance: number; deduction: number; note: string | null };
-
-const EMPTY_TOTALS = {
-  gajiPeriod: 0,
-  tunjanganLembur: 0,
-  potonganPenalti: 0,
-  tunjangan: 0,
-  uangMakan: 0,
-  potonganLain: 0,
-  totalGaji: 0,
-};
+const EMPTY_TOTALS = { grossPay: 0, totalDeductions: 0, totalGaji: 0, approved: 0, needsApproval: 0 };
 
 type Employee = { nik: string; name: string; company: string | null };
+
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+
+function StatusBadge({ item }: { item: PayrollItem }) {
+  if (item.gajiPokok <= 0) return <span className="text-xs text-slate-400">Gaji pokok belum di-set</span>;
+  const map = {
+    APPROVED: ["bg-emerald-50 text-emerald-700 ring-emerald-200", "Disetujui"],
+    CHANGED: ["bg-amber-50 text-amber-700 ring-amber-200", "Berubah sejak disetujui"],
+    PENDING: ["bg-slate-100 text-slate-600 ring-slate-200", "Belum disetujui"],
+  } as const;
+  const [cls, label] = map[item.approval.status];
+  return (
+    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${cls}`} title={item.approval.by ? `oleh ${item.approval.by}` : undefined}>
+      {label}
+    </span>
+  );
+}
 
 export default function PayrollPage() {
   const now = new Date();
@@ -44,15 +62,18 @@ export default function PayrollPage() {
   const [company, setCompany] = useState("");
   const [items, setItems] = useState<PayrollItem[]>([]);
   const [totals, setTotals] = useState(EMPTY_TOTALS);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [adjForm, setAdjForm] = useState({ allowance: "", mealAllowance: "", deduction: "", note: "" });
-  const [adjError, setAdjError] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [adjForm, setAdjForm] = useState({ allowance: "", mealAllowance: "", deduction: "", note: "", workDays: "" });
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [penaltyWarnings, setPenaltyWarnings] = useState<string[]>([]);
   const [periodLabel, setPeriodLabel] = useState("");
   const [loading, setLoading] = useState(false);
   const [salaryForm, setSalaryForm] = useState({ userId: "", gajiPokok: "" });
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [postMsg, setPostMsg] = useState("");
+  const [postCashAccount, setPostCashAccount] = useState<string>(DEFAULT_ACCOUNTS.cash);
 
   useEffect(() => {
     fetch("/api/users")
@@ -77,32 +98,59 @@ export default function PayrollPage() {
       .finally(() => setLoading(false));
   }, [year, month, company, reloadKey]);
 
-  function startEdit(item: PayrollItem) {
-    setEditing(item.nik);
-    setAdjError("");
+  function openDetail(item: PayrollItem) {
+    setExpanded(item.nik);
+    setActionError("");
     setAdjForm({
       allowance: item.adjustment.allowance ? String(item.adjustment.allowance) : "",
       mealAllowance: item.adjustment.mealAllowance ? String(item.adjustment.mealAllowance) : "",
       deduction: item.adjustment.deduction ? String(item.adjustment.deduction) : "",
       note: item.adjustment.note ?? "",
+      workDays: item.workDays.manual ? String(item.workDays.used) : "",
     });
   }
 
-  async function saveAdjustment(nik: string) {
-    setAdjError("");
-    const res = await fetch("/api/payroll/adjustments", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: nik, year, month, ...adjForm }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setAdjError(data.error ?? "Gagal menyimpan");
-      return;
+  /** Kirim perubahan lalu hitung ulang payroll. */
+  async function send(url: string, method: string, body: object) {
+    setBusy(true);
+    setActionError("");
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ year, month, ...body }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError(data.error ?? "Gagal menyimpan");
+        return false;
+      }
+      setReloadKey((k) => k + 1);
+      return true;
+    } finally {
+      setBusy(false);
     }
-    setEditing(null);
-    setReloadKey((k) => k + 1);
   }
+
+  const saveAdjustment = (nik: string) =>
+    send("/api/payroll/adjustments", "PUT", {
+      userId: nik,
+      allowance: adjForm.allowance,
+      mealAllowance: adjForm.mealAllowance,
+      deduction: adjForm.deduction,
+      note: adjForm.note,
+      workDaysOverride: adjForm.workDays === "" ? null : adjForm.workDays,
+    });
+
+  const toggleWaived = (item: PayrollItem, key: string) => {
+    const waived = item.deductions.filter((d) => d.waived).map((d) => d.key);
+    return send("/api/payroll/adjustments", "PUT", {
+      userId: item.nik,
+      waived: waived.includes(key) ? waived.filter((k) => k !== key) : [...waived, key],
+    });
+  };
+
+  const approve = (userIds: string[], approve = true) => send("/api/payroll/approve", "POST", { userIds, approve });
 
   async function handleSetSalary(e: React.FormEvent) {
     e.preventDefault();
@@ -116,28 +164,23 @@ export default function PayrollPage() {
     });
     if (res.ok) {
       setSalaryForm({ userId: "", gajiPokok: "" });
-      const params = new URLSearchParams({ year: String(year), month: String(month) });
-      if (company) params.set("company", company);
-      const data = await fetch(`/api/payroll?${params}`).then((r) => r.json());
-      setItems(data.items ?? []);
-      setTotals({ ...EMPTY_TOTALS, ...(data.totals ?? {}) });
-      setPenaltyWarnings(Array.isArray(data.penaltyWarnings) ? data.penaltyWarnings : []);
+      setReloadKey((k) => k + 1);
     }
   }
-
-  const [postMsg, setPostMsg] = useState("");
-  const [postCashAccount, setPostCashAccount] = useState<string>(DEFAULT_ACCOUNTS.cash);
-  const [withholding, setWithholding] = useState(false);
 
   async function handlePostPayroll() {
     const res = await fetch("/api/payroll/post", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ year, month, company: company || "ALL", cashAccount: postCashAccount, withholding }),
+      body: JSON.stringify({ year, month, company: company || "ALL", cashAccount: postCashAccount }),
     });
     const data = await res.json();
     setPostMsg(data.message ?? data.error ?? "");
   }
+
+  // Ambil dari items terbaru supaya popup ikut ter-update setelah simpan
+  const detailItem = items.find((i) => i.nik === expanded) ?? null;
+  const pendingIds = items.filter((i) => i.gajiPokok > 0 && i.approval.status !== "APPROVED").map((i) => i.nik);
 
   return (
     <div className="p-8">
@@ -145,7 +188,7 @@ export default function PayrollPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Payroll Presensi</h1>
           <p className="text-slate-500 mt-1">
-            Perhitungan gaji BCI (hourly + lembur) dan LBB (daily) — periode cut-off 26 s/d 25
+            Preview gaji sebelum & sesudah potongan — HR cek, tandai potongan yang tidak valid, lalu setujui. Periode cut-off 26 s/d 25.
           </p>
           {periodLabel && <p className="text-sm text-orange-600 mt-1 font-medium">{periodLabel}</p>}
           {postMsg && <p className="text-sm text-blue-600 mt-1">{postMsg}</p>}
@@ -168,14 +211,12 @@ export default function PayrollPage() {
             cashOnly
             className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
           />
-          <label
-            className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs text-slate-600"
-            title="Gaji dibayarkan = gaji − BPJS karyawan − PPh 21 (sesuai data HR); potongan dicatat sebagai utang"
+          <button
+            onClick={handlePostPayroll}
+            disabled={pendingIds.length > 0}
+            title={pendingIds.length ? "Setujui semua karyawan dulu" : "BPJS karyawan & PPh 21 ikut dipotong sesuai preview"}
+            className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <input type="checkbox" checked={withholding} onChange={(e) => setWithholding(e.target.checked)} />
-            Potong PPh 21 & BPJS karyawan
-          </label>
-          <button onClick={handlePostPayroll} className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700">
             Posting ke Keuangan
           </button>
         </div>
@@ -229,26 +270,24 @@ export default function PayrollPage() {
         </div>
       )}
 
-      <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl bg-white p-4 border border-slate-100 shadow-sm">
-          <p className="text-xs text-slate-500">Total Gaji Pokok Periode</p>
-          <p className="text-lg font-bold text-slate-900">{formatRupiah(totals.gajiPeriod)}</p>
+          <p className="text-xs text-slate-500">Sebelum Potongan</p>
+          <p className="text-lg font-bold text-slate-900">{formatRupiah(totals.grossPay)}</p>
         </div>
         <div className="rounded-xl bg-white p-4 border border-slate-100 shadow-sm">
-          <p className="text-xs text-slate-500">Total Tunjangan Lembur</p>
-          <p className="text-lg font-bold text-orange-600">{formatRupiah(totals.tunjanganLembur)}</p>
+          <p className="text-xs text-slate-500">Total Potongan</p>
+          <p className="text-lg font-bold text-red-600">−{formatRupiah(totals.totalDeductions)}</p>
         </div>
         <div className="rounded-xl bg-white p-4 border border-slate-100 shadow-sm">
-          <p className="text-xs text-slate-500">Tunjangan + Uang Makan</p>
-          <p className="text-lg font-bold text-emerald-600">{formatRupiah(totals.tunjangan + totals.uangMakan)}</p>
-        </div>
-        <div className="rounded-xl bg-white p-4 border border-slate-100 shadow-sm">
-          <p className="text-xs text-slate-500">Potongan (Penalti + Lain)</p>
-          <p className="text-lg font-bold text-red-600">{formatRupiah(totals.potonganPenalti + totals.potonganLain)}</p>
-        </div>
-        <div className="rounded-xl bg-white p-4 border border-slate-100 shadow-sm">
-          <p className="text-xs text-slate-500">Grand Total</p>
+          <p className="text-xs text-slate-500">Setelah Potongan (diterima)</p>
           <p className="text-lg font-bold text-blue-600">{formatRupiah(totals.totalGaji)}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 border border-slate-100 shadow-sm">
+          <p className="text-xs text-slate-500">Disetujui HR</p>
+          <p className="text-lg font-bold text-emerald-600">
+            {totals.approved} / {totals.needsApproval} karyawan
+          </p>
         </div>
       </div>
 
@@ -271,14 +310,13 @@ export default function PayrollPage() {
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Gaji Pokok (Rp)</label>
-          <input
-            type="number"
+          <label className="block text-xs font-medium text-slate-500 mb-1">Gaji Pokok</label>
+          <RupiahInput
+            aria-label="Gaji pokok"
             value={salaryForm.gajiPokok}
-            onChange={(e) => setSalaryForm({ ...salaryForm, gajiPokok: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm w-40"
+            onChange={(v) => setSalaryForm({ ...salaryForm, gajiPokok: v })}
+            className="w-44"
             required
-            min={1}
           />
         </div>
         <button type="submit" className="rounded-lg bg-[#1a2332] px-4 py-2 text-sm font-medium text-white">
@@ -286,134 +324,305 @@ export default function PayrollPage() {
         </button>
       </form>
 
-      {loading ? (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-slate-500">Klik nama karyawan untuk melihat rincian potongan dan menandai yang tidak valid.</p>
+        <button
+          type="button"
+          disabled={busy || pendingIds.length === 0}
+          onClick={() => {
+            if (confirm(`Setujui payroll ${pendingIds.length} karyawan yang tampil?`)) void approve(pendingIds);
+          }}
+          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+        >
+          Setujui semua yang tampil ({pendingIds.length})
+        </button>
+      </div>
+      {detailItem && (
+        <Modal
+          size="xl"
+          title={detailItem.name}
+          subtitle={`NIK ${detailItem.nik} · ${detailItem.company ?? "-"} · ${periodLabel}`}
+          onClose={() => setExpanded(null)}
+        >
+          <PayrollDetail
+            item={detailItem}
+            periodLabel={periodLabel}
+            busy={busy}
+            error={actionError}
+            adjForm={adjForm}
+            setAdjForm={setAdjForm}
+            onSave={() => saveAdjustment(detailItem.nik)}
+            onToggleWaived={(key) => toggleWaived(detailItem, key)}
+            onExempt={(exempt) => send("/api/payroll/exempt", "PATCH", { userId: detailItem.nik, exempt })}
+            onApprove={(ok) => approve([detailItem.nik], ok)}
+          />
+        </Modal>
+      )}
+      {actionError && !expanded && <p className="mb-3 text-sm text-red-600">{actionError}</p>}
+
+      {loading && items.length === 0 ? (
         <p className="text-slate-500 text-sm">Menghitung payroll...</p>
       ) : (
         <div className="rounded-xl bg-white shadow-sm border border-slate-100 overflow-x-auto overscroll-x-contain">
-          <table className="w-full min-w-[1100px] text-sm">
+          <table className="w-full min-w-[900px] text-sm">
             <thead>
               <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <th className="px-6 py-3 font-medium">Karyawan</th>
-                <th className="px-6 py-3 font-medium">PT</th>
-                <th className="px-6 py-3 font-medium">Mode</th>
-                <th className="px-6 py-3 font-medium">Hari Hadir</th>
-                <th className="px-6 py-3 font-medium">Gaji Pokok</th>
-                <th className="px-6 py-3 font-medium">Gaji Periode</th>
-                <th className="px-6 py-3 font-medium">Lembur</th>
-                <th className="px-6 py-3 font-medium">Tunjangan</th>
-                <th className="px-6 py-3 font-medium">Uang Makan</th>
-                <th className="px-6 py-3 font-medium">Potongan Penalti</th>
-                <th className="px-6 py-3 font-medium">Potongan Lain</th>
-                <th className="px-6 py-3 font-medium">Total</th>
-                <th className="px-6 py-3 font-medium"></th>
+                <th className="px-5 py-3 font-medium">Karyawan</th>
+                <th className="px-5 py-3 font-medium">Hari Masuk</th>
+                <th className="px-5 py-3 font-medium text-right">Sebelum Potongan</th>
+                <th className="px-5 py-3 font-medium text-right">Potongan</th>
+                <th className="px-5 py-3 font-medium text-right">Setelah Potongan</th>
+                <th className="px-5 py-3 font-medium">Status</th>
+                <th className="px-5 py-3 font-medium"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="px-6 py-8 text-center text-slate-500">
+                  <td colSpan={7} className="px-6 py-8 text-center text-slate-500">
                     Tidak ada data payroll
                   </td>
                 </tr>
               ) : (
                 items.map((item) => (
-                  <Fragment key={item.nik}>
-                  <tr className="hover:bg-slate-50">
-                    <td className="px-6 py-4 font-medium">{item.name}</td>
-                    <td className="px-6 py-4">{item.company ?? "-"}</td>
-                    <td className="px-6 py-4">
-                      {item.policy?.calculationMode === "HOURLY"
-                        ? `${item.company ?? "Office"} (÷173)`
-                        : item.policy?.calculationMode === "DAILY"
-                          ? "LBB (÷26)"
-                          : "-"}
-                    </td>
-                    <td className="px-6 py-4">{item.attendance.hariKerjaAktual}</td>
-                    <td className="px-6 py-4">{item.gajiPokok > 0 ? formatRupiah(item.gajiPokok) : "-"}</td>
-                    <td className="px-6 py-4">{formatRupiah(item.gajiPeriod)}</td>
-                    <td className="px-6 py-4 text-orange-600">
-                      {item.overtime.totalHours > 0
-                        ? `${item.overtime.totalHours}j — ${formatRupiah(item.overtime.tunjanganLembur)}`
-                        : "-"}
-                    </td>
-                    <td className="px-6 py-4 text-emerald-700">
-                      {item.adjustment.allowance ? formatRupiah(item.adjustment.allowance) : "-"}
-                    </td>
-                    <td className="px-6 py-4 text-emerald-700">
-                      {item.adjustment.mealAllowance ? formatRupiah(item.adjustment.mealAllowance) : "-"}
-                    </td>
-                    <td className="px-6 py-4 text-red-700">
-                      {item.penalty?.slipLabel ?? item.penalty?.warning ?? "-"}
-                    </td>
-                    <td className="px-6 py-4 text-red-700" title={item.adjustment.note ?? undefined}>
-                      {item.adjustment.deduction ? `−${formatRupiah(item.adjustment.deduction)}` : "-"}
-                      {item.adjustment.note && <p className="text-xs text-slate-400 max-w-[160px] truncate">{item.adjustment.note}</p>}
-                    </td>
-                    <td className="px-6 py-4 font-bold text-blue-600">{formatRupiah(item.totalGaji)}</td>
-                    <td className="px-6 py-4">
-                      <button
-                        type="button"
-                        onClick={() => (editing === item.nik ? setEditing(null) : startEdit(item))}
-                        className="text-xs font-medium text-orange-600 hover:underline"
-                      >
-                        {editing === item.nik ? "Tutup" : "Ubah"}
-                      </button>
-                    </td>
-                  </tr>
-                  {editing === item.nik && (
-                    <tr className="bg-orange-50/50">
-                      <td colSpan={13} className="px-6 py-4">
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            void saveAdjustment(item.nik);
+                    <tr key={item.nik} onClick={() => openDetail(item)} className="cursor-pointer hover:bg-orange-50/60">
+                      <td className="px-5 py-3">
+                        <p className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2">{item.name}</p>
+                        <p className="text-xs text-slate-500">
+                          {item.company ?? "-"}
+                          {item.absence.exempt && <span className="ml-1 text-sky-700">· tidak dipotong absen</span>}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3">
+                        {item.standardWorkDays ? (
+                          <>
+                            {item.workDays.used} / {item.standardWorkDays}
+                            {item.workDays.manual && (
+                              <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 ring-1 ring-sky-200">manual</span>
+                            )}
+                          </>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
+                      <td className="px-5 py-3 text-right">{item.gajiPokok > 0 ? formatRupiah(item.grossPay) : "-"}</td>
+                      <td className="px-5 py-3 text-right text-red-700">
+                        {item.totalDeductions ? `−${formatRupiah(item.totalDeductions)}` : "-"}
+                      </td>
+                      <td className="px-5 py-3 text-right font-bold text-blue-600">{formatRupiah(item.totalGaji)}</td>
+                      <td className="px-5 py-3"><StatusBadge item={item} /></td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openDetail(item);
                           }}
-                          className="flex flex-wrap items-end gap-3"
+                          className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-medium text-orange-700 hover:bg-orange-100"
                         >
-                          <p className="w-full text-xs text-slate-500">
-                            Komponen gaji {item.name} untuk periode {periodLabel} (kosongkan = 0)
-                          </p>
-                          {([
-                            ["allowance", "Insentif / Tunjangan (Rp)"],
-                            ["mealAllowance", "Uang Makan (Rp)"],
-                            ["deduction", "Potongan / Kasbon (Rp)"],
-                          ] as const).map(([key, label]) => (
-                            <div key={key}>
-                              <label className="block text-xs font-medium text-slate-500 mb-1">{label}</label>
-                              <input
-                                type="number"
-                                min={0}
-                                value={adjForm[key]}
-                                onChange={(e) => setAdjForm({ ...adjForm, [key]: e.target.value })}
-                                className="rounded-lg border border-slate-300 px-3 py-2 text-sm w-40"
-                              />
-                            </div>
-                          ))}
-                          <div className="flex-1 min-w-[200px]">
-                            <label className="block text-xs font-medium text-slate-500 mb-1">Keterangan</label>
-                            <input
-                              type="text"
-                              value={adjForm.note}
-                              onChange={(e) => setAdjForm({ ...adjForm, note: e.target.value })}
-                              placeholder="Contoh: cicilan kasbon 2/5, insentif proyek"
-                              className="rounded-lg border border-slate-300 px-3 py-2 text-sm w-full"
-                            />
-                          </div>
-                          <button type="submit" className="rounded-lg bg-[#1a2332] px-4 py-2 text-sm font-medium text-white">
-                            Simpan
-                          </button>
-                          {adjError && <p className="w-full text-sm text-red-600">{adjError}</p>}
-                        </form>
+                          Detail
+                        </button>
                       </td>
                     </tr>
-                  )}
-                  </Fragment>
+
                 ))
               )}
             </tbody>
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+type AdjForm = { allowance: string; mealAllowance: string; deduction: string; note: string; workDays: string };
+
+function PayrollDetail({
+  item,
+  periodLabel,
+  busy,
+  error,
+  adjForm,
+  setAdjForm,
+  onSave,
+  onToggleWaived,
+  onExempt,
+  onApprove,
+}: {
+  item: PayrollItem;
+  periodLabel: string;
+  busy: boolean;
+  error: string;
+  adjForm: AdjForm;
+  setAdjForm: (f: AdjForm) => void;
+  onSave: () => void;
+  onToggleWaived: (key: string) => void;
+  onExempt: (exempt: boolean) => void;
+  onApprove: (approve: boolean) => void;
+}) {
+  const income: [string, number][] = [
+    ["Gaji pokok", item.gajiPokok],
+    ["Upah hari lebih", item.extraPay],
+    [`Lembur (${item.overtime.totalHours} jam)`, item.overtime.tunjanganLembur],
+    ["Insentif / tunjangan", item.adjustment.allowance],
+    ["Uang makan", item.adjustment.mealAllowance],
+    ["Biaya admin transfer (ditanggung perusahaan)", item.adminFee],
+  ];
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-3">
+      <section className="rounded-xl border border-slate-200 bg-white p-4">
+        <h3 className="mb-2 text-sm font-semibold text-slate-800">Pendapatan</h3>
+        <div className="space-y-1 text-sm">
+          {income
+            .filter(([label, amount]) => amount || label === "Gaji pokok")
+            .map(([label, amount]) => (
+              <div key={label} className="flex justify-between gap-3">
+                <span className="text-slate-600">{label}</span>
+                <span>{formatRupiah(amount)}</span>
+              </div>
+            ))}
+          <div className="flex justify-between border-t pt-1 font-semibold">
+            <span>Sebelum potongan</span>
+            <span>{formatRupiah(item.grossPay)}</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4">
+        <h3 className="mb-2 text-sm font-semibold text-slate-800">Potongan</h3>
+        {item.deductions.length === 0 ? (
+          <p className="text-sm text-slate-500">Tidak ada potongan.</p>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {item.deductions.map((d) => (
+              <li key={d.key} className={`rounded-lg border p-2 ${d.waived ? "border-slate-200 bg-slate-50" : "border-red-100 bg-red-50/40"}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className={d.waived ? "text-slate-400 line-through" : "font-medium text-slate-800"}>{d.label}</p>
+                    {d.detail && <p className="text-xs text-slate-500">{d.detail}</p>}
+                  </div>
+                  <span className={d.waived ? "text-slate-400 line-through" : "font-medium text-red-700"}>−{formatRupiah(d.amount)}</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onToggleWaived(d.key)}
+                  className={`mt-1 rounded-md px-2 py-0.5 text-xs font-medium ring-1 disabled:opacity-50 ${
+                    d.waived ? "bg-white text-emerald-700 ring-emerald-200 hover:bg-emerald-50" : "bg-white text-slate-600 ring-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  {d.waived ? "Tidak valid — klik untuk potong lagi" : "Valid — klik jika tidak valid"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-2 flex justify-between border-t pt-1 text-sm font-semibold">
+          <span>Setelah potongan</span>
+          <span className="text-blue-600">{formatRupiah(item.totalGaji)}</span>
+        </div>
+
+        {(item.absence.dates.length > 0 || item.leaves.length > 0) && (
+          <div className="mt-3 text-xs text-slate-600">
+            {item.absence.dates.length > 0 && (
+              <p>
+                <span className="font-medium">Tercatat tidak hadir:</span>{" "}
+                {item.absence.dates.map((d) => `${fmtDate(d.date)} (${d.status})`).join(", ")}
+              </p>
+            )}
+            {item.leaves.map((l) => (
+              <p key={l.start + l.leaveType}>
+                <span className="font-medium">{l.leaveType}</span> {fmtDate(l.start)}–{fmtDate(l.end)}
+                {l.doctorNote === "uploaded" && " · surat dokter diunggah"}
+                {l.doctorNote === "via-hrd" && " · surat dokter via HRD"}
+              </p>
+            ))}
+          </div>
+        )}
+
+        <label className="mt-3 flex items-start gap-2 text-xs text-slate-700">
+          <input type="checkbox" checked={item.absence.exempt} disabled={busy} onChange={(e) => onExempt(e.target.checked)} className="mt-0.5" />
+          <span>
+            Karyawan ini <strong>tidak dipotong</strong> karena tidak masuk (lembur tidak tercatat, jam kerja beda, dll). Berlaku untuk semua periode.
+          </span>
+        </label>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4">
+        <h3 className="mb-2 text-sm font-semibold text-slate-800">Koreksi HR — {periodLabel}</h3>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave();
+          }}
+          className="grid grid-cols-2 gap-2 text-sm"
+        >
+          <label className="col-span-2">
+            <span className="block text-xs text-slate-500">
+              Hari masuk (otomatis dari presensi: {item.workDays.auto} dari {item.standardWorkDays}) — kosongkan untuk otomatis
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={31}
+              value={adjForm.workDays}
+              placeholder={String(item.workDays.auto)}
+              onChange={(e) => setAdjForm({ ...adjForm, workDays: e.target.value })}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+            />
+          </label>
+          {([
+            ["allowance", "Insentif / tunjangan"],
+            ["mealAllowance", "Uang makan"],
+            ["deduction", "Potongan lain / kasbon"],
+          ] as const).map(([key, label]) => (
+            <label key={key} className={key === "deduction" ? "col-span-2" : ""}>
+              <span className="block text-xs text-slate-500">{label}</span>
+              <RupiahInput
+                aria-label={label}
+                value={adjForm[key]}
+                onChange={(v) => setAdjForm({ ...adjForm, [key]: v })}
+                className="mt-1"
+              />
+            </label>
+          ))}
+          <label className="col-span-2">
+            <span className="block text-xs text-slate-500">Keterangan</span>
+            <input
+              type="text"
+              value={adjForm.note}
+              onChange={(e) => setAdjForm({ ...adjForm, note: e.target.value })}
+              placeholder="Contoh: cicilan kasbon 2/5, insentif proyek"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+            />
+          </label>
+          <button type="submit" disabled={busy} className="col-span-2 rounded-lg bg-[#1a2332] px-4 py-2 font-medium text-white disabled:opacity-50">
+            Simpan koreksi
+          </button>
+        </form>
+
+        {item.gajiPokok > 0 && (
+          <div className="mt-4 border-t pt-3">
+            <div className="mb-2 flex items-center gap-2 text-xs text-slate-600">
+              <StatusBadge item={item} />
+              {item.approval.by && item.approval.at && (
+                <span>oleh {item.approval.by}, {new Date(item.approval.at).toLocaleString("id-ID")}</span>
+              )}
+            </div>
+            {item.approval.status === "APPROVED" ? (
+              <button type="button" disabled={busy} onClick={() => onApprove(false)} className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50">
+                Batalkan persetujuan
+              </button>
+            ) : (
+              <button type="button" disabled={busy} onClick={() => onApprove(true)} className="w-full rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
+                Setujui {formatRupiah(item.totalGaji)}
+              </button>
+            )}
+          </div>
+        )}
+        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      </section>
     </div>
   );
 }

@@ -1,16 +1,20 @@
 import { formatRupiah } from "@/lib/payroll-policy";
 
 type Props = {
-  adjustment?: { allowance: number; mealAllowance: number; deduction: number; note: string | null } | null;
-  penaltyAmount?: number;
+  adjustment?: { allowance: number; mealAllowance: number; note: string | null } | null;
+  adminFee?: number;
+  extraPay?: number;
+  deductions?: { key: string; label: string; amount: number; waived: boolean }[];
 };
 
-export function SlipAdjustmentRows({ adjustment, penaltyAmount = 0 }: Props) {
+/** Baris tambahan & potongan slip (setelah gaji pokok + lembur). */
+export function SlipAdjustmentRows({ adjustment, adminFee = 0, extraPay = 0, deductions = [] }: Props) {
   const rows: [string, number, string][] = [
+    ["Upah Hari Lebih", extraPay, ""],
     ["Insentif / Tunjangan", adjustment?.allowance ?? 0, ""],
     ["Uang Makan", adjustment?.mealAllowance ?? 0, ""],
-    ["Potongan Penalti", -penaltyAmount, "text-red-700"],
-    ["Potongan Lain", -(adjustment?.deduction ?? 0), "text-red-700"],
+    ["Biaya Admin Transfer", adminFee, ""],
+    ...deductions.filter((d) => !d.waived).map((d): [string, number, string] => [d.label, -d.amount, "text-red-700"]),
   ];
   return (
     <>

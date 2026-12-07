@@ -25,14 +25,15 @@ export async function sendSlipPdf(userNik: string, chatId: string) {
   doc.text(`NIK: ${user.nik}`, 14, 46);
   doc.text(`PT: ${user.company ?? "-"}`, 14, 54);
   doc.text(`Gaji pokok: Rp ${Math.round(item.gajiPokok).toLocaleString("id-ID")}`, 14, 66);
-  doc.text(`Gaji periode: Rp ${Math.round(item.gajiPeriod).toLocaleString("id-ID")}`, 14, 74);
+  doc.text(`Hari masuk: ${item.workDays.used} dari ${item.standardWorkDays} hari`, 14, 74);
   const rp = (n: number) => `Rp ${Math.round(n).toLocaleString("id-ID")}`;
   const lines: [string, number][] = [
+    ["Upah hari lebih", item.extraPay],
     ["Lembur", item.overtime.tunjanganLembur],
     ["Tunjangan", item.adjustment.allowance],
     ["Uang makan", item.adjustment.mealAllowance],
-    ["Potongan denda", -item.penalty.amount],
-    ["Potongan lain", -item.adjustment.deduction],
+    ["Biaya admin transfer", item.adminFee],
+    ...item.deductions.filter((d) => !d.waived).map((d): [string, number] => [d.label, -d.amount]),
   ];
   let y = 82;
   for (const [label, amount] of lines) {

@@ -138,6 +138,8 @@ model User {
   homeAddress   String?
   phone         String?
   flexibleAttendance Boolean @default(false)
+  /// Dipilih HR: gaji tidak dipotong karena hari tidak masuk (lembur tak tercatat, jam kerja beda, dll.)
+  payrollNoAbsenceCut Boolean @default(false)
   mustChangePassword Boolean @default(false)
   /// Naik setiap sesi dicabut (reset password, keluarkan semua perangkat); token lama ditolak
   sessionVersion Int @default(0)
@@ -533,6 +535,14 @@ model PayrollAdjustment {
   mealAllowance Float    @default(0)
   deduction     Float    @default(0)
   note          String?
+  /// Hari masuk diisi manual HR (null = otomatis dari presensi)
+  workDaysOverride Int?
+  /// Potongan yang dinyatakan HR tidak valid, dipisah koma (absence,bpjsKes,bpjsTk,pph21,penalty,manual)
+  waivedDeductions String   @default("")
+  /// Persetujuan HR/payroll: berlaku selama total gaji saat ini sama dengan approvedTotal
+  approvedTotal Float?
+  approvedBy    String?
+  approvedAt    DateTime?
   updatedBy     String?
   updatedAt     DateTime @updatedAt
 
@@ -1158,4 +1168,31 @@ model JournalLine {
   @@index([entryId])
   @@index([accountCode, date])
   @@index([company, date])
+}
+
+/// Arsip dokumen perusahaan. Nomor: {urut}/{KODE}/{PT}/{bulan romawi}/{tahun}, urut per kode per tahun.
+model ArchiveDocument {
+  id                 String    @id @default(cuid())
+  docNumber          String    @unique
+  sequence           Int?
+  category           String
+  company            String
+  title              String
+  docDate            DateTime
+  notes              String?
+  /// File asli (nama simpan di data/archive-documents)
+  fileName           String?
+  fileOriginalName   String?
+  /// Versi bertanda tangan (TTD)
+  signedFileName     String?
+  signedOriginalName String?
+  signedAt           DateTime?
+  createdBy          String
+  createdByName      String
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([company])
+  @@index([category, docDate])
+  @@index([docDate])
 }

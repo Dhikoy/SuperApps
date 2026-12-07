@@ -532,6 +532,8 @@ export type PayrollBreakdown = {
   overtime: number;
   /** Tunjangan + uang makan */
   allowance: number;
+  /** Biaya admin transfer gaji yang ditanggung perusahaan */
+  adminFee: number;
   penalty: number;
   /** Potongan lain (kasbon/pinjaman karyawan) */
   deduction: number;
@@ -547,6 +549,7 @@ export const EMPTY_PAYROLL_BREAKDOWN: PayrollBreakdown = {
   dailyWage: 0,
   overtime: 0,
   allowance: 0,
+  adminFee: 0,
   penalty: 0,
   deduction: 0,
   bpjsKesEmployer: 0,
@@ -568,7 +571,7 @@ function parsePayrollBreakdown(raw: string | null): PayrollBreakdown | null {
 
 /** Gaji bersih yang dibayarkan dari kas. */
 export function payrollNetPay(b: PayrollBreakdown, withholding: boolean) {
-  const gross = b.salary + b.dailyWage + b.overtime + b.allowance - b.penalty - b.deduction;
+  const gross = b.salary + b.dailyWage + b.overtime + b.allowance + b.adminFee - b.penalty - b.deduction;
   return round2(withholding ? gross - b.bpjsKesEmployee - b.bpjsTkEmployee - b.pph21 : gross);
 }
 
@@ -587,6 +590,7 @@ export function payrollLines(b: PayrollBreakdown, withholding: boolean, cash: st
     { accountCode: DEFAULT_ACCOUNTS.dailyWageExpense, debit: b.dailyWage, memo },
     { accountCode: DEFAULT_ACCOUNTS.overtimeExpense, debit: b.overtime, memo: "Lembur" },
     { accountCode: DEFAULT_ACCOUNTS.allowanceExpense, debit: b.allowance, memo: "Tunjangan & uang makan" },
+    { accountCode: DEFAULT_ACCOUNTS.allowanceExpense, debit: b.adminFee, memo: "Biaya admin transfer gaji" },
     { accountCode: DEFAULT_ACCOUNTS.bpjsKesExpense, debit: b.bpjsKesEmployer, memo: "BPJS Kesehatan (perusahaan)" },
     { accountCode: DEFAULT_ACCOUNTS.bpjsTkExpense, debit: b.bpjsTkEmployer, memo: "BPJS Ketenagakerjaan (perusahaan)" },
     { accountCode: DEFAULT_ACCOUNTS.payrollExpense, credit: b.penalty, memo: "Potongan denda karyawan" },

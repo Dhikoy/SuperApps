@@ -14,6 +14,11 @@ type PayrollItem = {
   attendance: { hariKerjaAktual: number };
   overtime: { tunjanganLembur: number };
   gajiPeriod: number;
+  adminFee: number;
+  extraPay: number;
+  standardWorkDays: number;
+  workDays: { used: number };
+  deductions: { key: string; label: string; amount: number; waived: boolean }[];
   totalGaji: number;
   penalty?: { amount: number };
   adjustment?: { allowance: number; mealAllowance: number; deduction: number; note: string | null };
@@ -79,10 +84,9 @@ export function SlipGajiProfil() {
             <div className="flex justify-between"><span>Nama</span><strong>{item.name}</strong></div>
             <div className="flex justify-between"><span>PT</span><span>{item.company}</span></div>
             <div className="flex justify-between"><span>Gaji Pokok</span><span>{formatRupiah(item.gajiPokok)}</span></div>
-            <div className="flex justify-between"><span>Hari Kerja Aktual</span><span>{item.attendance.hariKerjaAktual}</span></div>
-            <div className="flex justify-between"><span>Gaji Periode</span><span>{formatRupiah(item.gajiPeriod)}</span></div>
+            <div className="flex justify-between"><span>Hari Masuk</span><span>{item.workDays.used} / {item.standardWorkDays}</span></div>
             <div className="flex justify-between"><span>Lembur</span><span>{formatRupiah(item.overtime.tunjanganLembur)}</span></div>
-            <SlipAdjustmentRows adjustment={item.adjustment} penaltyAmount={item.penalty?.amount ?? 0} />
+            <SlipAdjustmentRows adjustment={item.adjustment} adminFee={item.adminFee} extraPay={item.extraPay} deductions={item.deductions} />
             <div className="flex justify-between border-t pt-2 font-bold text-base">
               <span>Total Diterima</span>
               <span className="text-[#503200]">{formatRupiah(item.totalGaji)}</span>

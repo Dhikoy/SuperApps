@@ -2,14 +2,11 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/roles";
-import { formatPeriodLabel, getPeriodRange, getPeriodForDate } from "@/lib/period";
-import { buildPayrollLineItem } from "@/lib/payroll";
+import { formatPeriodLabel, getPeriodForDate } from "@/lib/period";
 import { formatRupiah } from "@/lib/payroll-policy";
-import { loadPayrollAdjustmentMap, loadPolicyResolver } from "@/lib/payroll-data";
+import { loadPayrollItems } from "@/lib/payroll-data";
 import { writeAuditLog } from "@/lib/audit-log";
-import { loadPenaltyPayrollMap } from "@/lib/penalty-store";
 
 export async function GET(request: NextRequest) {
   const session = await getSession();
@@ -24,55 +21,8 @@ export async function GET(request: NextRequest) {
   const month = parseInt(searchParams.get("month") ?? String(defaultPeriod.month), 10);
   const company = searchParams.get("company")?.toUpperCase() ?? undefined;
 
-  const { start, end } = getPeriodRange(year, month);
   const periodLabel = formatPeriodLabel(year, month);
-
-  const resolvePolicy = await loadPolicyResolver();
-  const adjustmentMap = await loadPayrollAdjustmentMap(year, month);
-
-  const penaltyMap = await loadPenaltyPayrollMap(year, month);
-
-  const users = await prisma.user.findMany({
-    where: {
-      role: { not: "SUPER_ADMIN" },
-      ...(company ? { company } : {}),
-    },
-    select: {
-      nik: true,
-      name: true,
-      userId: true,
-      company: true,
-      attendances: {
-        where: { date: { gte: start, lte: end } },
-        select: { status: true },
-      },
-      overtimes: {
-        where: { date: { gte: start, lte: end }, approvalStatus: "APPROVED" },
-        select: { hours: true, type: true },
-      },
-      salaries: {
-        orderBy: { effectiveFrom: "desc" },
-        take: 1,
-        select: { gajiPokok: true },
-      },
-    },
-    orderBy: { name: "asc" },
-  });
-
-  const items = users.map((u) => {
-    return buildPayrollLineItem({
-      nik: u.nik,
-      name: u.name,
-      userId: u.userId,
-      company: u.company,
-      gajiPokok: u.salaries[0]?.gajiPokok ?? 0,
-      attendances: u.attendances,
-      overtimes: u.overtimes,
-      policyOverride: resolvePolicy(u.company),
-      penalty: penaltyMap.get(u.nik) ?? null,
-      adjustment: adjustmentMap.get(u.nik) ?? null,
-    });
-  });
+  const items = await loadPayrollItems(year, month, { company, excludeSuperAdmin: true });
 
   const doc = new jsPDF({ orientation: "landscape" });
   doc.setFontSize(16);
@@ -82,19 +32,22 @@ export async function GET(request: NextRequest) {
 
   autoTable(doc, {
     startY: 30,
-    head: [["Karyawan", "PT", "Gaji Pokok", "Hari Aktif", "Gaji Periode", "Lembur", "Tunjangan", "Uang Makan", "Potongan Penalti", "Potongan Lain", "Total Gaji"]],
+    head: [["Karyawan", "PT", "Gaji Pokok", "Hari Masuk", "Lembur", "Tunjangan + Uang Makan", "Admin", "Sebelum Potongan", "Potongan", "Total Diterima", "Status"]],
     body: items.map((i) => [
       i.name,
       i.company ?? "-",
       formatRupiah(i.gajiPokok),
-      String(i.attendance.hariKerjaAktual),
-      formatRupiah(i.gajiPeriod),
+      i.standardWorkDays ? `${i.workDays.used}/${i.standardWorkDays}` : "-",
       formatRupiah(i.overtime.tunjanganLembur),
-      formatRupiah(i.adjustment.allowance),
-      formatRupiah(i.adjustment.mealAllowance),
-      i.penalty.slipLabel ?? i.penalty.warning ?? formatRupiah(0),
-      formatRupiah(i.adjustment.deduction),
+      formatRupiah(i.adjustment.allowance + i.adjustment.mealAllowance),
+      formatRupiah(i.adminFee),
+      formatRupiah(i.grossPay),
+      i.deductions
+        .filter((d) => !d.waived)
+        .map((d) => `${d.label}: ${formatRupiah(d.amount)}`)
+        .join("\n") || "-",
       formatRupiah(i.totalGaji),
+      i.approval.status === "APPROVED" ? "Disetujui" : i.approval.status === "CHANGED" ? "Berubah" : "Belum",
     ]),
     styles: { fontSize: 8 },
     headStyles: { fillColor: [80, 50, 0] },

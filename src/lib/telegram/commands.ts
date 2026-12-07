@@ -25,9 +25,11 @@ export async function sendSlipCommand(userNik: string, chatId: string) {
       (item.adjustment.allowance + item.adjustment.mealAllowance
         ? `Tunjangan & uang makan: Rp ${Math.round(item.adjustment.allowance + item.adjustment.mealAllowance).toLocaleString("id-ID")}\n`
         : "") +
-      (item.penalty.amount + item.adjustment.deduction
-        ? `Potongan: -Rp ${Math.round(item.penalty.amount + item.adjustment.deduction).toLocaleString("id-ID")}\n`
-        : "") +
+      (item.adminFee ? `Biaya admin transfer: Rp ${item.adminFee.toLocaleString("id-ID")}\n` : "") +
+      item.deductions
+        .filter((d) => !d.waived)
+        .map((d) => `${d.label}: -Rp ${Math.round(d.amount).toLocaleString("id-ID")}\n`)
+        .join("") +
       `Total: Rp ${Math.round(item.totalGaji).toLocaleString("id-ID")}\n\n` +
       `Cetak: ${appBaseUrl()}/dashboard/profil`
   );

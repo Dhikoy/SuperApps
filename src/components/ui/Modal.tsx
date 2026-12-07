@@ -8,6 +8,7 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  size,
 }: {
   title: string;
   subtitle: string;
@@ -15,6 +16,8 @@ export function Modal({
   children: React.ReactNode;
   /** Lebih lebar untuk form berisi banyak kolom */
   wide?: boolean;
+  /** "xl" untuk detail berisi beberapa kolom */
+  size?: "xl";
 }) {
   return createPortal(
     <div className="fixed inset-0 z-[150] flex items-end justify-center bg-slate-900/30 p-4 backdrop-blur-sm sm:items-center">
@@ -22,7 +25,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`max-h-full w-full ${wide ? "max-w-2xl" : "max-w-lg"} space-y-3 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-black/5`}
+        className={`max-h-full w-full ${size === "xl" ? "max-w-5xl" : wide ? "max-w-2xl" : "max-w-lg"} space-y-3 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-black/5`}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
