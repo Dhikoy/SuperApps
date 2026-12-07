@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { INPUT_CLASS, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
-import { RichTextEditor } from "@/components/RichTextEditor";
+import { RichTextEditor, type TextSuggestion } from "@/components/RichTextEditor";
 import { RichTextView } from "@/components/RichTextView";
 import { canManageMomNotes } from "@/lib/roles";
 import { plainTextFromHtml } from "@/lib/rich-text";
@@ -17,6 +17,14 @@ type MomNote = {
   createdAt: string;
   creator: { nik: string; name: string; userId: string };
 };
+
+/** Kerangka MOM supaya catatan seragam & rapi */
+const MOM_TEMPLATE =
+  "<h3>Peserta</h3><ul><li><p></p></li></ul>" +
+  "<h3>Agenda</h3><ol><li><p></p></li></ol>" +
+  "<h3>Pembahasan</h3><p></p>" +
+  "<h3>Keputusan</h3><ul><li><p></p></li></ul>" +
+  "<h3>Action Item</h3><ul><li><p>Tugas — PIC — tenggat</p></li></ul>";
 
 function todayJakartaInput() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -46,6 +54,27 @@ export default function MomNotesPage() {
   const [meetingDate, setMeetingDate] = useState(todayJakartaInput);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<TextSuggestion[]>([]);
+
+  useEffect(() => {
+    // Saran nama lengkap karyawan + PT, dan nama PT, untuk isi catatan
+    void Promise.all([
+      fetch("/api/users").then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      fetch("/api/companies").then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    ]).then(([users, companies]) => {
+      const people: TextSuggestion[] = (Array.isArray(users) ? users : []).map(
+        (u: { name: string; company: string | null; jobTitle: string | null }) => ({
+          label: u.name,
+          hint: [u.company, u.jobTitle].filter(Boolean).join(" · "),
+          insert: u.company ? `${u.name} (${u.company})` : u.name,
+        })
+      );
+      const pts: TextSuggestion[] = (Array.isArray(companies) ? companies : []).map(
+        (c: { code: string; name: string }) => ({ label: c.name || c.code, hint: `PT · ${c.code}`, insert: c.name || c.code })
+      );
+      setSuggestions([...people, ...pts]);
+    });
+  }, []);
 
   async function load() {
     const res = await fetch("/api/mom-notes");
@@ -167,37 +196,54 @@ export default function MomNotesPage() {
             </button>
           </div>
         )}
-        <div>
-          <label className="text-xs font-semibold text-slate-500">Judul catatan</label>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className={INPUT_CLASS}
-            placeholder="Contoh: MoM Evaluasi Operasional LBB"
-            required
-            minLength={3}
-          />
+        <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
+          <div>
+            <label className="text-xs font-semibold text-slate-500">Judul catatan</label>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className={INPUT_CLASS}
+              placeholder="Contoh: MoM Evaluasi Operasional LBB"
+              required
+              minLength={3}
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-500">Tanggal rapat</label>
+            <input
+              type="date"
+              value={meetingDate}
+              onChange={(e) => setMeetingDate(e.target.value)}
+              className={INPUT_CLASS}
+              required
+            />
+          </div>
         </div>
         <div>
-          <label className="text-xs font-semibold text-slate-500">
-            Tanggal rapat (otomatis hari ini)
-          </label>
-          <input
-            type="date"
-            value={meetingDate}
-            onChange={(e) => setMeetingDate(e.target.value)}
-            className={INPUT_CLASS}
-            required
-          />
-        </div>
-        <div>
-          <label className="text-xs font-semibold text-slate-500">Isi catatan lengkap</label>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-500">Isi catatan lengkap</label>
+            <button
+              type="button"
+              onClick={() => {
+                if (plainTextFromHtml(content).trim() && !confirm("Ganti isi catatan dengan template MOM?")) return;
+                setContent(MOM_TEMPLATE);
+              }}
+              className="rounded-lg border border-[#503200]/30 bg-[#503200]/5 px-2.5 py-1 text-xs font-medium text-[#503200] hover:bg-[#503200]/10"
+            >
+              Pakai template MOM
+            </button>
+          </div>
           <RichTextEditor
             value={content}
             onChange={setContent}
             placeholder="Ringkasan diskusi, keputusan, action item..."
-            minHeight={180}
+            minHeight={220}
+            className="mt-1"
+            suggestions={suggestions}
           />
+          <p className="mt-1 text-xs text-slate-400">
+            Ketik 3 huruf nama (atau @nama) untuk melengkapi otomatis nama lengkap &amp; PT — tekan Tab atau klik saran.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={loading} className="btn-primary w-full sm:w-auto">
@@ -235,6 +281,9 @@ export default function MomNotesPage() {
                       {" · "}
                       {n.creator.name}
                     </p>
+                    {!open && (
+                      <p className="mt-1 line-clamp-2 text-sm text-slate-600">{plainTextFromHtml(n.content)}</p>
+                    )}
                   </div>
                   <span className="text-xs text-slate-400 shrink-0">{open ? "▲" : "▼"}</span>
                 </button>

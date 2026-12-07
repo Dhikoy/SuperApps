@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getDefaultPolicy, policyFromRecord, type PayrollPolicyConfig } from "@/lib/payroll-policy";
-import { buildPayrollLineItem, type PayrollAdjustmentAmounts } from "@/lib/payroll";
+import { buildPayrollLineItem, parseWaived, type PayrollAdjustmentAmounts } from "@/lib/payroll";
 import { getPeriodRange } from "@/lib/period";
 import { loadPenaltyPayrollMap } from "@/lib/penalty-store";
 
@@ -20,47 +20,84 @@ export async function loadPolicy(company: string | null | undefined) {
   return (await loadPolicyResolver())(company);
 }
 
-/** Line item payroll satu karyawan (slip web/Telegram), lengkap dengan denda & penyesuaian. */
-export async function loadUserPayrollItem(userNik: string, year: number, month: number) {
+/**
+ * Semua line item payroll satu periode. Dipakai halaman payroll, export, posting keuangan,
+ * dan slip, supaya angka di mana pun sama.
+ */
+export async function loadPayrollItems(
+  year: number,
+  month: number,
+  filter: { company?: string; nik?: string; excludeSuperAdmin?: boolean } = {}
+) {
   const { start, end } = getPeriodRange(year, month);
-  const user = await prisma.user.findUnique({
-    where: { nik: userNik },
+  const periodDays = Math.round((end.getTime() - start.getTime()) / 86_400_000);
+  const users = await prisma.user.findMany({
+    where: {
+      ...(filter.company && filter.company !== "ALL" ? { company: filter.company } : {}),
+      ...(filter.nik ? { nik: filter.nik } : {}),
+      ...(filter.excludeSuperAdmin ? { role: { not: "SUPER_ADMIN" as const } } : {}),
+    },
     select: {
       nik: true,
       name: true,
       userId: true,
       company: true,
-      attendances: { where: { date: { gte: start, lte: end } }, select: { status: true } },
+      payrollNoAbsenceCut: true,
+      attendances: { where: { date: { gte: start, lte: end } }, select: { status: true, date: true } },
       overtimes: {
         where: { date: { gte: start, lte: end }, approvalStatus: "APPROVED" },
         select: { hours: true, type: true },
       },
       salaries: { orderBy: { effectiveFrom: "desc" }, take: 1, select: { gajiPokok: true } },
+      bpjsEnrollment: true,
+      pph21Profile: { select: { ptkpStatus: true } },
+      // Untuk rincian potongan tidak masuk: cuti/izin/sakit yang disetujui di periode ini
+      leaveRequests: {
+        where: { approvalStatus: "APPROVED", startDate: { lte: end }, endDate: { gte: start } },
+        select: { leaveType: true, startDate: true, endDate: true, documentAttachment: true, documentViaHrd: true },
+        orderBy: { startDate: "asc" },
+      },
     },
+    orderBy: { name: "asc" },
   });
-  if (!user) return null;
 
-  const [policy, adjustmentMap, penaltyMap] = await Promise.all([
-    loadPolicy(user.company),
-    loadPayrollAdjustmentMap(year, month, [user.nik]),
+  const [resolvePolicy, adjustmentMap, penaltyMap] = await Promise.all([
+    loadPolicyResolver(),
+    loadPayrollAdjustmentMap(year, month, filter.nik ? [filter.nik] : undefined),
     loadPenaltyPayrollMap(year, month),
   ]);
 
-  return {
-    user,
-    item: buildPayrollLineItem({
-      nik: user.nik,
-      name: user.name,
-      userId: user.userId,
-      company: user.company,
-      gajiPokok: user.salaries[0]?.gajiPokok ?? 0,
-      attendances: user.attendances,
-      overtimes: user.overtimes,
-      policyOverride: policy,
-      penalty: penaltyMap.get(user.nik) ?? null,
-      adjustment: adjustmentMap.get(user.nik) ?? null,
+  return users.map((u) => ({
+    ...buildPayrollLineItem({
+      nik: u.nik,
+      name: u.name,
+      userId: u.userId,
+      company: u.company,
+      gajiPokok: u.salaries[0]?.gajiPokok ?? 0,
+      attendances: u.attendances,
+      overtimes: u.overtimes,
+      periodDays,
+      policyOverride: resolvePolicy(u.company),
+      penalty: penaltyMap.get(u.nik) ?? null,
+      adjustment: adjustmentMap.get(u.nik) ?? null,
+      noAbsenceCut: u.payrollNoAbsenceCut,
+      bpjs: u.bpjsEnrollment,
+      ptkpStatus: u.pph21Profile?.ptkpStatus ?? null,
     }),
-  };
+    bpjsRates: u.bpjsEnrollment,
+    leaves: u.leaveRequests.map((l) => ({
+      leaveType: l.leaveType,
+      start: l.startDate.toISOString(),
+      end: l.endDate.toISOString(),
+      doctorNote: l.documentAttachment ? "uploaded" : l.documentViaHrd ? "via-hrd" : null,
+    })),
+  }));
+}
+
+/** Line item payroll satu karyawan (slip web/Telegram). */
+export async function loadUserPayrollItem(userNik: string, year: number, month: number) {
+  const [item] = await loadPayrollItems(year, month, { nik: userNik });
+  return item ? { user: { nik: item.nik, name: item.name, company: item.company, userId: item.userId }, item } : null;
 }
 
 export async function loadPayrollAdjustmentMap(
@@ -79,6 +116,11 @@ export async function loadPayrollAdjustmentMap(
         mealAllowance: row.mealAllowance,
         deduction: row.deduction,
         note: row.note,
+        workDaysOverride: row.workDaysOverride,
+        waived: parseWaived(row.waivedDeductions),
+        approvedTotal: row.approvedTotal,
+        approvedBy: row.approvedBy,
+        approvedAt: row.approvedAt?.toISOString() ?? null,
       },
     ])
   );

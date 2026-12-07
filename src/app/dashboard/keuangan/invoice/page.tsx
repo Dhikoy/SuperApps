@@ -7,7 +7,10 @@ import {
   COMPANY_LETTERHEADS,
   DEFAULT_SIGNATORIES,
   FINANCE_DOC_TYPE_LABELS,
+  PAYMENT_BANKS,
   PAYMENT_METHOD_LABELS,
+  formatPaymentSource,
+  parsePaymentSource,
   type FinanceDocType,
 } from "@/lib/invoice";
 import { terbilangKwitansi, terbilangRupiah } from "@/lib/terbilang";
@@ -60,6 +63,8 @@ const FALLBACK_LETTERHEADS: Letterhead[] = Object.entries(COMPANY_LETTERHEADS)
 
 type DraftItem = { description: string; quantity: string; unitPrice: string };
 
+type Recipient = { nik: string; name: string; company: string | null; jobTitle: string | null; bankAccount: string | null };
+
 function emptyItem(): DraftItem {
   return { description: "", quantity: "1", unitPrice: "" };
 }
@@ -83,8 +88,15 @@ export default function InvoicePage() {
   const [receiptAmount, setReceiptAmount] = useState("");
   const [items, setItems] = useState<DraftItem[]>([emptyItem()]);
   const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER");
-  const [paymentSource, setPaymentSource] = useState("");
-  const [paymentDestination, setPaymentDestination] = useState("");
+  const [sourceBank, setSourceBank] = useState("");
+  const [sourceSender, setSourceSender] = useState("");
+  const [destName, setDestName] = useState("");
+  const [destAccount, setDestAccount] = useState("");
+  const [saveDestToProfile, setSaveDestToProfile] = useState(true);
+  const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [canSaveBankAccount, setCanSaveBankAccount] = useState(false);
+  /** No. rekening terakhir yang diisi otomatis — tidak menimpa ketikan manual */
+  const autoAccount = useRef("");
   const [notes, setNotes] = useState("");
   const [rows, setRows] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -104,6 +116,8 @@ export default function InvoicePage() {
   const [letterheads, setLetterheads] = useState<Letterhead[]>(FALLBACK_LETTERHEADS);
   const [signers, setSigners] = useState<Signatories>({ ...DEFAULT_SIGNATORIES });
   const signersTouched = useRef(false);
+  /** Nama PT terakhir yang diisi otomatis dari KOP — tidak menimpa ketikan manual */
+  const autoParty = useRef("");
 
   const itemsTotal = useMemo(() => items.reduce((sum, it) => sum + lineAmount(it), 0), [items]);
 
@@ -148,12 +162,47 @@ export default function InvoicePage() {
         }
       })
       .catch(() => {});
+    fetch("/api/finance/recipients")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        setRecipients(Array.isArray(d.recipients) ? d.recipients : []);
+        setCanSaveBankAccount(Boolean(d.canSaveBankAccount));
+      })
+      .catch(() => {});
   }, []);
+
+  const findRecipient = (name: string) =>
+    recipients.find((r) => r.name.toLowerCase() === name.trim().toLowerCase()) ?? null;
+  const matchedRecipient = findRecipient(destName);
+
+  function chooseRecipient(name: string) {
+    setDestName(name);
+    const r = findRecipient(name);
+    const auto = r?.bankAccount?.trim() ?? "";
+    setDestAccount((current) => (!current.trim() || current === autoAccount.current ? auto : current));
+    autoAccount.current = auto;
+  }
 
   const letterheadOptions = letterheads.some((l) => l.code === company)
     ? letterheads
     : [...letterheads, { code: company, name: COMPANY_LETTERHEADS[company] ?? company }];
   const letterheadName = letterheadOptions.find((l) => l.code === company)?.name ?? company;
+
+  function chooseCompany(code: string) {
+    setCompany(code);
+    const name = letterheadOptions.find((l) => l.code === code)?.name ?? code;
+    const prev = autoParty.current;
+    const fill = (current: string) => (!current.trim() || current === prev ? name : current);
+    setCustomerName(fill);
+    setReceivedFrom(fill);
+    autoParty.current = name;
+  }
+
+  const bankOptions: string[] =
+    sourceBank && !(PAYMENT_BANKS as readonly string[]).includes(sourceBank) ? [...PAYMENT_BANKS, sourceBank] : [...PAYMENT_BANKS];
+  const senderOptions = letterheadOptions.map((l) => l.name);
+  if (sourceSender && !senderOptions.includes(sourceSender)) senderOptions.push(sourceSender);
 
   function openPdf(id: string) {
     window.open(`/api/finance/invoices/${id}`, "_blank");
@@ -203,8 +252,12 @@ export default function InvoicePage() {
     setPaymentFor("");
     setReceiptAmount("");
     setItems([emptyItem()]);
-    setPaymentSource("");
-    setPaymentDestination("");
+    setSourceBank("");
+    setSourceSender("");
+    autoParty.current = "";
+    setDestName("");
+    setDestAccount("");
+    autoAccount.current = "";
     setAccountCode(DEFAULT_ACCOUNTS.income);
     setDueDate("");
     setNotes("");
@@ -238,8 +291,15 @@ export default function InvoicePage() {
     setPaymentFor(r.paymentFor ?? "");
     setNotes(r.notes ?? "");
     setPaymentMethod(r.paymentMethod ?? "BANK_TRANSFER");
-    setPaymentSource(r.paymentSource ?? "");
-    setPaymentDestination(r.paymentDestination ?? "");
+    const source = parsePaymentSource(r.paymentSource);
+    setSourceBank(source.bank);
+    setSourceSender(source.sender);
+    autoParty.current = "";
+    // Disimpan "rekening a.n. nama" — formatnya sama dengan sumber
+    const dest = parsePaymentSource(r.paymentDestination);
+    setDestAccount(dest.bank);
+    setDestName(dest.sender);
+    autoAccount.current = "";
     setAccountCode(r.accountCode ?? DEFAULT_ACCOUNTS.income);
     setDueDate(r.dueDate ? toDateInput(r.dueDate) : "");
     setItems(loaded.length > 0 ? loaded : [emptyItem()]);
@@ -298,8 +358,8 @@ export default function InvoicePage() {
         paymentFor: paymentFor || subject,
         totalAmount: Number(receiptAmount) || undefined,
         paymentMethod,
-        paymentSource,
-        paymentDestination,
+        paymentSource: formatPaymentSource(paymentMethod === "CASH" ? "" : sourceBank, sourceSender),
+        paymentDestination: formatPaymentSource(destAccount, destName),
         accountCode,
         dueDate: docType === "INVOICE" ? dueDate : "",
         items: payloadItems,
@@ -312,6 +372,23 @@ export default function InvoicePage() {
       setError(typeof data.error === "string" ? data.error : "Gagal menyimpan");
       setLoading(false);
       return;
+    }
+
+    // Rekening yang diisi manual ikut disimpan ke profil penerima → berikutnya terisi otomatis
+    const newAccount = destAccount.trim();
+    if (canSaveBankAccount && saveDestToProfile && matchedRecipient && !matchedRecipient.bankAccount && newAccount) {
+      const saved = await fetch(`/api/users/${encodeURIComponent(matchedRecipient.nik)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bankAccount: newAccount }),
+      });
+      if (saved.ok) {
+        setRecipients((list) => list.map((r) => (r.nik === matchedRecipient.nik ? { ...r, bankAccount: newAccount } : r)));
+        setActionMsg(`No. rekening ${matchedRecipient.name} disimpan ke profil`);
+      } else {
+        const err = await saved.json().catch(() => ({}));
+        setActionMsg(`Dokumen tersimpan, tapi no. rekening gagal disimpan ke profil: ${err.error ?? saved.status}`);
+      }
     }
 
     resetForm();
@@ -371,7 +448,7 @@ export default function InvoicePage() {
             </div>
             <select
               value={company}
-              onChange={(e) => setCompany(e.target.value)}
+              onChange={(e) => chooseCompany(e.target.value)}
               className={INPUT_CLASS}
               required
             >
@@ -592,19 +669,77 @@ export default function InvoicePage() {
             ))}
           </select>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input
-              value={paymentSource}
-              onChange={(e) => setPaymentSource(e.target.value)}
-              className={INPUT_CLASS}
-              placeholder="Sumber"
-            />
-            <input
-              value={paymentDestination}
-              onChange={(e) => setPaymentDestination(e.target.value)}
-              className={INPUT_CLASS}
-              placeholder="Tujuan (rekening / penerima)"
-            />
+            {paymentMethod !== "CASH" && (
+              <label className="block text-xs font-semibold text-slate-500">
+                Sumber — bank
+                <select value={sourceBank} onChange={(e) => setSourceBank(e.target.value)} className={INPUT_CLASS}>
+                  <option value="">Pilih bank</option>
+                  {bankOptions.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="block text-xs font-semibold text-slate-500">
+              Sumber — nama pengirim
+              <select value={sourceSender} onChange={(e) => setSourceSender(e.target.value)} className={INPUT_CLASS}>
+                <option value="">Pilih pengirim</option>
+                {senderOptions.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-slate-500">
+              Tujuan — nama penerima
+              <input
+                value={destName}
+                onChange={(e) => chooseRecipient(e.target.value)}
+                list="finance-recipients"
+                className={INPUT_CLASS}
+                placeholder="Ketik / pilih karyawan, atau nama penerima lain"
+                autoComplete="off"
+              />
+              <datalist id="finance-recipients">
+                {recipients.map((r) => (
+                  <option key={r.nik} value={r.name}>
+                    {[r.company, r.bankAccount ? `Rek: ${r.bankAccount}` : "belum ada no. rekening"].filter(Boolean).join(" · ")}
+                  </option>
+                ))}
+              </datalist>
+            </label>
+            <label className="block text-xs font-semibold text-slate-500">
+              Tujuan — no. rekening
+              <input
+                value={destAccount}
+                onChange={(e) => setDestAccount(e.target.value)}
+                className={`${INPUT_CLASS} font-mono`}
+                placeholder="Contoh: BCA 1234567890"
+              />
+            </label>
           </div>
+          {matchedRecipient && (
+            <p className={`text-xs ${matchedRecipient.bankAccount ? "text-emerald-700" : "text-amber-700"}`}>
+              {matchedRecipient.bankAccount
+                ? `✓ No. rekening diambil otomatis dari profil ${matchedRecipient.name}${matchedRecipient.company ? ` (${matchedRecipient.company})` : ""}.`
+                : `${matchedRecipient.name} belum punya no. rekening di profil — isi manual.`}
+            </p>
+          )}
+          {matchedRecipient && !matchedRecipient.bankAccount && canSaveBankAccount && destAccount.trim() && (
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={saveDestToProfile} onChange={(e) => setSaveDestToProfile(e.target.checked)} />
+              Simpan no. rekening ini ke profil {matchedRecipient.name} supaya berikutnya terisi otomatis
+            </label>
+          )}
+          {(sourceBank || sourceSender || destName || destAccount) && (
+            <p className="text-xs text-slate-500">
+              Tercetak: Sumber: {formatPaymentSource(paymentMethod === "CASH" ? "" : sourceBank, sourceSender) || "—"} · Tujuan:{" "}
+              {formatPaymentSource(destAccount, destName) || "—"}
+            </p>
+          )}
         </div>
 
         <input
