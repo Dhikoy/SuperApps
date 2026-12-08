@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
 import { RichTextEditor } from "@/components/RichTextEditor";
+import { SearchableList } from "@/components/SearchableList";
 
 type Review = {
   id: string;
@@ -82,6 +83,7 @@ export default function KpiPage() {
         <button type="submit" className="btn-primary">Simpan Penilaian</button>
       </form>
 
+      <SearchableList placeholder="Cari nama karyawan atau KPI…">
       <div className="rounded-xl border overflow-x-auto overscroll-x-contain">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
@@ -108,6 +110,7 @@ export default function KpiPage() {
           </tbody>
         </table>
       </div>
+      </SearchableList>
     </div>
   );
 }

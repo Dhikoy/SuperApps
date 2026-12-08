@@ -6,6 +6,7 @@ import { CompanySelect } from "@/components/CompanySelect";
 import { formatRupiah } from "@/lib/payroll-policy";
 import { AccountSelect } from "@/components/accounting/AccountSelect";
 import { DEFAULT_ACCOUNTS } from "@/lib/accounting/constants";
+import { SearchableList } from "@/components/SearchableList";
 
 function incomeDefaultsFor(source: string) {
   return source === "POS"
@@ -157,6 +158,7 @@ export default function PendapatanPage() {
         <button type="submit" disabled={loading} className="btn-primary w-full">{loading ? "..." : editingId ? "Simpan Perubahan" : "Simpan Pendapatan"}</button>
       </form>
 
+      <SearchableList placeholder="Cari keterangan, PT, sumber…">
       <div className="rounded-xl border border-slate-200 overflow-x-auto overscroll-x-contain">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
@@ -203,6 +205,7 @@ export default function PendapatanPage() {
           </tbody>
         </table>
       </div>
+      </SearchableList>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { PasswordStrength } from "@/components/PasswordStrength";
 import { hrFetchJson } from "@/lib/hr-fetch";
 import { type UserProfileFields, formatJobTitle } from "@/lib/user-profile";
 import { suggestUserIdFromName } from "@/lib/user-id";
+import { SearchableList } from "@/components/SearchableList";
 
 type UserRow = {
   nik: string;
@@ -713,6 +714,7 @@ export function KaryawanManager({
         </Modal>
       )}
 
+      <SearchableList placeholder="Cari nama, NIK, user ID, PT, jabatan…">
       <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
           <table className="w-full text-sm table-responsive">
             <thead>
@@ -752,7 +754,11 @@ export function KaryawanManager({
 
                 return (
                   <Fragment key={user.nik}>
-                    <tr className="hover:bg-slate-50 transition-colors align-top">
+                    <tr
+                      className="hover:bg-slate-50 transition-colors align-top"
+                      data-search-row
+                      data-search-text={[user.nik, user.name, user.userId, user.company, displayJobTitle, user.role].join(" ")}
+                    >
                       <td data-label="NIK" className="px-3 py-3 font-mono text-[11px] text-slate-600 truncate">
                         {user.nik}
                       </td>
@@ -871,6 +877,7 @@ export function KaryawanManager({
             </tbody>
           </table>
       </div>
+      </SearchableList>
     </div>
   );
 }

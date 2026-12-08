@@ -9,6 +9,7 @@ import { getFinanceStageLabel, FINANCE_FLOW_LABEL } from "@/lib/finance-workflow
 import { formatRupiah } from "@/lib/payroll-policy";
 import { FundRequestActions } from "./FundRequestActions";
 import { FinanceActions } from "../FinanceActions";
+import { SearchableList } from "@/components/SearchableList";
 
 type TabKey = "semua" | "approval" | "pembayaran" | "realisasi";
 
@@ -87,6 +88,7 @@ export default async function PengajuanPage({ searchParams }: { searchParams: Se
           {active.key === "semua" ? "Belum ada pengajuan dana" : "Tidak ada pengajuan di tahap ini"}
         </Card>
       ) : (
+        <SearchableList placeholder="Cari judul, pemohon, PT, status…">
         <div className="space-y-4">
           {requests.map((req) => {
             const realized = req.realizedAmount ?? req.totalAmount;
@@ -144,6 +146,7 @@ export default async function PengajuanPage({ searchParams }: { searchParams: Se
             );
           })}
         </div>
+        </SearchableList>
       )}
     </div>
   );

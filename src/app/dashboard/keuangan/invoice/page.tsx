@@ -16,6 +16,7 @@ import {
 import { terbilangKwitansi, terbilangRupiah } from "@/lib/terbilang";
 import { AccountSelect } from "@/components/accounting/AccountSelect";
 import { DEFAULT_ACCOUNTS } from "@/lib/accounting/constants";
+import { SearchableList } from "@/components/SearchableList";
 
 type InvoiceItem = {
   description: string;
@@ -795,6 +796,7 @@ export default function InvoicePage() {
         </button>
       </form>
 
+      <SearchableList placeholder="Cari nomor, PT, klien, perihal, status…">
       <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
         <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-800">Daftar dokumen</h2>
@@ -807,7 +809,7 @@ export default function InvoicePage() {
           <>
             <ul className="divide-y divide-slate-100 lg:hidden">
               {rows.map((r) => (
-                <li key={r.id} className="px-4 py-3 space-y-3">
+                <li key={r.id} data-search-row className="px-4 py-3 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-mono text-xs font-semibold text-slate-900 break-all">
@@ -885,7 +887,7 @@ export default function InvoicePage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {rows.map((r) => (
-                    <tr key={r.id}>
+                    <tr key={r.id} data-search-row>
                       <td className="px-3 py-3 font-mono text-xs whitespace-nowrap">
                         {r.invoiceNumber}
                       </td>
@@ -953,6 +955,7 @@ export default function InvoicePage() {
           </>
         )}
       </div>
+      </SearchableList>
 
       {syncTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={() => !syncing && setSyncTarget(null)}>

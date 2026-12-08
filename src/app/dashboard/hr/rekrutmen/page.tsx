@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { CompanySelect } from "@/components/CompanySelect";
 import { useToast } from "@/components/ToastProvider";
+import { SearchableList } from "@/components/SearchableList";
 
 type Recruitment = {
   id: string;
@@ -82,6 +83,7 @@ export default function RekrutmenPage() {
         <button type="submit" className="btn-primary col-span-2">Tambah Kandidat</button>
       </form>
 
+      <SearchableList placeholder="Cari kandidat, posisi, tahap…">
       <div className="rounded-xl border overflow-x-auto overscroll-x-contain">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
@@ -116,6 +118,7 @@ export default function RekrutmenPage() {
           </tbody>
         </table>
       </div>
+      </SearchableList>
     </div>
   );
 }
