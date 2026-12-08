@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui";
 import { formatRupiah } from "@/lib/payroll-policy";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
+import { SearchableList } from "@/components/SearchableList";
 
 type Profile = {
   userId: string;
@@ -72,6 +73,7 @@ export default function Pph21Page() {
         <button type="submit" className="btn-primary col-span-2">Simpan Profil Pajak</button>
       </form>
 
+      <SearchableList placeholder="Cari nama karyawan…">
       <div className="rounded-xl border overflow-x-auto overscroll-x-contain">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
@@ -94,6 +96,7 @@ export default function Pph21Page() {
           </tbody>
         </table>
       </div>
+      </SearchableList>
     </div>
   );
 }

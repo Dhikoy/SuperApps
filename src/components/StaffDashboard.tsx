@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { buildStaffDashboardData } from "@/lib/staff-dashboard";
-import { AttendanceMonthCalendar } from "@/components/AttendanceMonthCalendar";
+import { AttendanceCalendars } from "@/components/AttendanceMonthCalendar";
 import { ROLE_LABELS, hasPermission, canManageMomNotes, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/auth";
 import { MomDashboardList } from "@/components/MomDashboardList";
@@ -161,33 +161,62 @@ export async function StaffDashboard({ session }: { session: SessionUser }) {
 
         <div className="lg:col-span-8">
           <SectionCard title="Kehadiran & Cuti">
-            {data.calendars.map((cal) => (
-              <AttendanceMonthCalendar
-                key={`${cal.year}-${cal.month}`}
-                year={cal.year}
-                month={cal.month}
-                days={cal.days}
-              />
-            ))}
+            <AttendanceCalendars calendars={data.calendars} today={data.today} />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-2 pt-4 border-t border-slate-200">
-              {data.leaveSummaries.map((summary) => (
-                <div key={summary.year}>
-                  <p className="text-sm font-semibold text-slate-700 mb-2">Izin {summary.year}</p>
-                  <p className="text-3xl font-bold text-slate-900 mb-3">
-                    {summary.totalUsed}{" "}
-                    <span className="text-base font-normal text-slate-500">Total</span>
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm text-slate-600">
-                      sisa cuti {summary.year}
-                    </span>
-                    <span className="inline-flex min-w-[2.5rem] items-center justify-center rounded bg-[#503200] px-2 py-1 text-sm font-bold text-white">
-                      {summary.remainingAnnual}
-                    </span>
+            <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-200 pt-5 sm:grid-cols-2">
+              {data.leaveSummaries.map((summary, i) => {
+                const usedPct = Math.min(100, (summary.annualUsed / summary.annualQuota) * 100);
+                return (
+                  <div
+                    key={summary.year}
+                    className={`rounded-xl border p-4 ${
+                      i === 0 ? "border-[#503200]/30 bg-[#503200]/[0.03]" : "border-slate-200 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Izin & cuti {summary.year}
+                        </p>
+                        <p className="mt-1 text-3xl font-bold text-slate-900">
+                          {summary.totalUsed}
+                          <span className="ml-1 text-sm font-normal text-slate-500">hari</span>
+                        </p>
+                      </div>
+                      {i === 0 && (
+                        <span className="rounded-full bg-[#503200] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          Tahun ini
+                        </span>
+                      )}
+                    </div>
+
+                    {summary.byType.length > 0 ? (
+                      <ul className="mt-3 space-y-1">
+                        {summary.byType.map((t) => (
+                          <li key={t.type} className="flex justify-between text-sm">
+                            <span className="text-slate-600">{t.type}</span>
+                            <span className="font-semibold text-slate-800">{t.days} hari</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-3 text-sm italic text-slate-400">Belum ada izin/cuti</p>
+                    )}
+
+                    <div className="mt-4">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-slate-500">Sisa cuti tahunan</span>
+                        <span className="font-semibold text-slate-800">
+                          {summary.remainingAnnual} / {summary.annualQuota} hari
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+                        <div className="h-full rounded-full bg-[#503200]" style={{ width: `${100 - usedPct}%` }} />
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="mt-6 flex justify-center">

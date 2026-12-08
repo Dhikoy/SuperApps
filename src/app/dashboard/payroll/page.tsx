@@ -8,6 +8,8 @@ import { CompanySelect } from "@/components/CompanySelect";
 import { AccountSelect } from "@/components/accounting/AccountSelect";
 import { DEFAULT_ACCOUNTS } from "@/lib/accounting/constants";
 import { RupiahInput } from "@/components/RupiahInput";
+import { SearchInput } from "@/components/SearchableList";
+import { matchesSearch } from "@/lib/search-match";
 
 type Deduction = { key: string; label: string; amount: number; waived: boolean; detail: string | null };
 
@@ -60,6 +62,7 @@ export default function PayrollPage() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [company, setCompany] = useState("");
+  const [query, setQuery] = useState("");
   const [items, setItems] = useState<PayrollItem[]>([]);
   const [totals, setTotals] = useState(EMPTY_TOTALS);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -180,7 +183,8 @@ export default function PayrollPage() {
 
   // Ambil dari items terbaru supaya popup ikut ter-update setelah simpan
   const detailItem = items.find((i) => i.nik === expanded) ?? null;
-  const pendingIds = items.filter((i) => i.gajiPokok > 0 && i.approval.status !== "APPROVED").map((i) => i.nik);
+  const shownItems = items.filter((i) => matchesSearch(`${i.name} ${i.nik} ${i.company ?? ""}`, query));
+  const pendingIds = shownItems.filter((i) => i.gajiPokok > 0 && i.approval.status !== "APPROVED").map((i) => i.nik);
 
   return (
     <div className="p-8">
@@ -363,6 +367,13 @@ export default function PayrollPage() {
       {loading && items.length === 0 ? (
         <p className="text-slate-500 text-sm">Menghitung payroll...</p>
       ) : (
+        <>
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Cari nama karyawan, NIK, atau PT…"
+          status={query.trim() ? `${shownItems.length} dari ${items.length} ditemukan` : undefined}
+        />
         <div className="rounded-xl bg-white shadow-sm border border-slate-100 overflow-x-auto overscroll-x-contain">
           <table className="w-full min-w-[900px] text-sm">
             <thead>
@@ -377,14 +388,14 @@ export default function PayrollPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {items.length === 0 ? (
+              {shownItems.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-8 text-center text-slate-500">
-                    Tidak ada data payroll
+                    {items.length === 0 ? "Tidak ada data payroll" : `Tidak ada hasil untuk "${query.trim()}"`}
                   </td>
                 </tr>
               ) : (
-                items.map((item) => (
+                shownItems.map((item) => (
                     <tr key={item.nik} onClick={() => openDetail(item)} className="cursor-pointer hover:bg-orange-50/60">
                       <td className="px-5 py-3">
                         <p className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2">{item.name}</p>
@@ -430,6 +441,7 @@ export default function PayrollPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

@@ -6,6 +6,7 @@ import { PageHeader, StatusBadge } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
 import { RichTextEditor } from "@/components/RichTextEditor";
+import { SearchableList } from "@/components/SearchableList";
 
 type Exit = {
   id: string;
@@ -110,6 +111,7 @@ export default function ExitPage() {
         <button type="submit" className="btn-primary">Ajukan Exit</button>
       </form>
 
+      <SearchableList placeholder="Cari nama karyawan…">
       <div className="rounded-xl border overflow-x-auto overscroll-x-contain">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
@@ -141,6 +143,7 @@ export default function ExitPage() {
           </tbody>
         </table>
       </div>
+      </SearchableList>
     </div>
   );
 }

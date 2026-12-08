@@ -14,6 +14,7 @@ import { getApprovalFlowLabel } from "@/lib/leave";
 import { safeLeaveRequestsAll } from "@/lib/safe-db";
 import { RichTextView } from "@/components/RichTextView";
 import { LeaveDocumentInfo } from "@/components/LeaveDocumentInfo";
+import { SearchableList } from "@/components/SearchableList";
 
 export default async function CutiPage() {
   const session = await getSession();
@@ -52,6 +53,7 @@ export default async function CutiPage() {
           description="Pengajuan cuti atau izin akan muncul di sini."
         />
       ) : !dbError ? (
+        <SearchableList placeholder="Cari nama, jenis izin/cuti, status…">
         <DataTable>
           <table className="w-full table-responsive">
             <TableHeader>
@@ -95,6 +97,7 @@ export default async function CutiPage() {
             </tbody>
           </table>
         </DataTable>
+        </SearchableList>
       ) : null}
     </div>
   );

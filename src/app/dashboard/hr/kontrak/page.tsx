@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
+import { SearchableList } from "@/components/SearchableList";
 
 type Contract = {
   id: string;
@@ -95,6 +96,7 @@ export default function KontrakPage() {
         <button type="submit" className="btn-primary col-span-2">Simpan Kontrak</button>
       </form>
 
+      <SearchableList placeholder="Cari nama karyawan atau tipe kontrak…">
       <div className="rounded-xl border overflow-x-auto overscroll-x-contain">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
@@ -119,6 +121,7 @@ export default function KontrakPage() {
           </tbody>
         </table>
       </div>
+      </SearchableList>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { formatRupiah } from "@/lib/payroll-policy";
 import { SlipAdjustmentRows } from "@/components/SlipAdjustmentRows";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
+import { SearchableList } from "@/components/SearchableList";
 
 type PayrollItem = {
   nik: string;
@@ -68,10 +69,12 @@ export default function SlipGajiPage() {
 
       <p className="text-sm text-slate-500 print:hidden">Periode: {periodLabel} — klik nama karyawan untuk melihat slip</p>
 
-      <div className="grid sm:grid-cols-2 gap-3 print:hidden">
+      <SearchableList placeholder="Cari nama karyawan, NIK, atau PT…" className="print:hidden">
+      <div className="grid sm:grid-cols-2 gap-3">
         {items.map((item) => (
           <button
             key={item.nik}
+            data-search-row
             onClick={() => setSelected(item)}
             className="rounded-xl border bg-white px-4 py-3 text-left transition-colors hover:border-orange-300 hover:bg-orange-50/50"
           >
@@ -81,6 +84,7 @@ export default function SlipGajiPage() {
           </button>
         ))}
       </div>
+      </SearchableList>
 
       {selected && (
         <Modal title={selected.name} subtitle={`Slip gaji · ${periodLabel}`} onClose={() => setSelected(null)}>

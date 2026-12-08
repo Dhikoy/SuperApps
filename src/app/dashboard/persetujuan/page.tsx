@@ -6,6 +6,7 @@ import { getApprovalFlowLabel, getNextApprovalStageSync, requiresAtasanApprovalS
 import { safeLeaveRequestsPending } from "@/lib/safe-db";
 import { ApprovalActions } from "./ApprovalActions";
 import { LeaveDocumentInfo } from "@/components/LeaveDocumentInfo";
+import { SearchableList } from "@/components/SearchableList";
 
 async function getActionableLeaves(sessionId: string, sessionRole: Parameters<typeof hasPermission>[0]) {
   const canAtasan = hasPermission(sessionRole, "leave:approve_atasan");
@@ -72,6 +73,7 @@ export default async function PersetujuanPage() {
           description="Tidak ada pengajuan yang menunggu persetujuan Anda saat ini."
         />
       ) : (
+        <SearchableList placeholder="Cari nama karyawan, jenis izin/cuti…">
         <div className="space-y-4">
           {pending.map((req) => {
             const stage = getNextApprovalStageSync(req.leaveType, req.approvalStatus);
@@ -115,6 +117,7 @@ export default async function PersetujuanPage() {
             );
           })}
         </div>
+        </SearchableList>
       )}
     </div>
   );

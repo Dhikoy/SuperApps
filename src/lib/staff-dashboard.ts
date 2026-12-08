@@ -9,6 +9,9 @@ const ANNUAL_LEAVE_TYPES = new Set(["Cuti Tahunan", "cuti tahunan"]);
 export type AttendanceDay = {
   clockIn: string | null;
   clockOut: string | null;
+  status: "HADIR" | "TERLAMBAT" | "IZIN" | "ALPHA" | null;
+  /** Jenis izin/cuti yang disetujui pada hari ini. */
+  leave: string | null;
 };
 
 export type StaffProfile = {
@@ -22,7 +25,10 @@ export type StaffProfile = {
 export type LeaveYearSummary = {
   year: number;
   totalUsed: number;
+  annualUsed: number;
+  annualQuota: number;
   remainingAnnual: number;
+  byType: { type: string; days: number }[];
 };
 
 export type StaffViolation = {
@@ -38,6 +44,8 @@ export type StaffDashboardData = {
     month: number;
     days: Record<number, AttendanceDay>;
   }[];
+  /** YYYY-MM-DD hari ini (WIB), untuk menandai kalender. */
+  today: string;
   leaveSummaries: LeaveYearSummary[];
   lateThisMonth: number;
 };
@@ -49,41 +57,47 @@ function contractStatusLabel(type: string | undefined): string {
   return "aktif";
 }
 
-function countLeaveDays(start: Date, end: Date): number {
-  return iterateJakartaDates(start, end).length;
-}
+const jakartaDateKey = (d: Date) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(d);
 
-function countApprovedLeaveDays(
+/** Hari izin/cuti disetujui per jenis dalam satu tahun (WIB). */
+export function leaveDaysByType(
   leaves: { leaveType: string; startDate: Date; endDate: Date }[],
-  year: number,
-  annualOnly = false
-): number {
-  let total = 0;
+  year: number
+): Map<string, number> {
+  const byType = new Map<string, number>();
   for (const leave of leaves) {
-    if (annualOnly && !ANNUAL_LEAVE_TYPES.has(leave.leaveType)) continue;
     for (const day of iterateJakartaDates(leave.startDate, leave.endDate)) {
-      const y = Number(
-        new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric" }).format(day)
-      );
-      if (y === year) total += 1;
+      if (jakartaDateKey(day).startsWith(`${year}-`)) {
+        byType.set(leave.leaveType, (byType.get(leave.leaveType) ?? 0) + 1);
+      }
     }
   }
-  return total;
+  return byType;
 }
 
 function buildMonthDays(
-  attendances: { date: Date; clockInTime: string | null; clockOutTime: string | null }[]
+  year: number,
+  month: number,
+  attendances: { date: Date; clockInTime: string | null; clockOutTime: string | null; status: AttendanceDay["status"] }[],
+  leaves: { leaveType: string; startDate: Date; endDate: Date }[]
 ): Record<number, AttendanceDay> {
+  const prefix = `${year}-${String(month).padStart(2, "0")}-`;
   const days: Record<number, AttendanceDay> = {};
   for (const att of attendances) {
-    const day = Number(
-      new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", day: "2-digit" }).format(att.date)
-    );
+    const key = jakartaDateKey(att.date);
+    if (!key.startsWith(prefix)) continue;
+    const day = Number(key.slice(8));
     if (!days[day] || att.clockInTime) {
-      days[day] = {
-        clockIn: att.clockInTime,
-        clockOut: att.clockOutTime,
-      };
+      days[day] = { clockIn: att.clockInTime, clockOut: att.clockOutTime, status: att.status, leave: null };
+    }
+  }
+  for (const leave of leaves) {
+    for (const d of iterateJakartaDates(leave.startDate, leave.endDate)) {
+      const key = jakartaDateKey(d);
+      if (!key.startsWith(prefix)) continue;
+      const day = Number(key.slice(8));
+      days[day] = { ...(days[day] ?? { clockIn: null, clockOut: null, status: null }), leave: leave.leaveType };
     }
   }
   return days;
@@ -174,19 +188,23 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
     throw new Error("User not found");
   }
 
-  const calendars = monthRanges.map(({ year, month }) => {
-    const { start, end } = getCalendarMonthRange(year, month);
-    const monthAtt = attendances.filter((a) => a.date >= start && a.date <= end);
-    return { year, month, days: buildMonthDays(monthAtt) };
-  });
+  const calendars = monthRanges.map(({ year, month }) => ({
+    year,
+    month,
+    days: buildMonthDays(year, month, attendances, leaves),
+  }));
 
   const leaveSummaries: LeaveYearSummary[] = [currentYear, currentYear - 1].map((year) => {
-    const totalUsed = countApprovedLeaveDays(leaves, year);
-    const annualUsed = countApprovedLeaveDays(leaves, year, true);
+    const byType = leaveDaysByType(leaves, year);
+    let annualUsed = 0;
+    for (const [type, n] of byType) if (ANNUAL_LEAVE_TYPES.has(type)) annualUsed += n;
     return {
       year,
-      totalUsed,
+      totalUsed: [...byType.values()].reduce((a, b) => a + b, 0),
+      annualUsed,
+      annualQuota: ANNUAL_LEAVE_QUOTA,
       remainingAnnual: Math.max(0, ANNUAL_LEAVE_QUOTA - annualUsed),
+      byType: [...byType].map(([type, days]) => ({ type, days })).sort((a, b) => b.days - a.days),
     };
   });
 
@@ -200,6 +218,7 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
     },
     violations: dedupeViolations(violations),
     calendars,
+    today: jakartaDateKey(now),
     leaveSummaries,
     lateThisMonth: (() => {
       const { start, end } = getCalendarMonthRange(currentYear, currentMonth);

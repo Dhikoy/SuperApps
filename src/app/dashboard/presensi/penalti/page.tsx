@@ -6,6 +6,7 @@ import { CompanySelect } from "@/components/CompanySelect";
 import { useToast } from "@/components/ToastProvider";
 import { MONTHS_ID } from "@/lib/period";
 import { formatRupiah } from "@/lib/payroll-policy";
+import { SearchableList } from "@/components/SearchableList";
 
 type SummaryRow = {
   nik: string;
@@ -273,6 +274,7 @@ export default function RekapPenaltiPage() {
         </button>
       </div>
 
+      <SearchableList placeholder="Cari nama atau NIK…">
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
@@ -313,6 +315,7 @@ export default function RekapPenaltiPage() {
           </tbody>
         </table>
       </div>
+      </SearchableList>
 
       {detail && (
         <div className="rounded-xl border border-slate-200 bg-white p-4">

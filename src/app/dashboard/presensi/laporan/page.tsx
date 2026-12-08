@@ -11,6 +11,7 @@ import {
   type AttendanceCorrectionItem,
 } from "@/components/AttendanceVerification";
 import { toDateKey } from "@/lib/holidays";
+import { SearchableList } from "@/components/SearchableList";
 
 type Employee = { nik: string; name: string; userId: string; role: string };
 type Summary = {
@@ -391,6 +392,7 @@ export default function LaporanPresensiPage() {
                 </div>
               ))}
             </div>
+            <SearchableList placeholder="Cari nama karyawan, PT, masalah…">
             <div className="overflow-x-auto rounded-xl border border-slate-100 bg-white shadow-sm">
               <div className="border-b border-slate-100 px-6 py-4">
                 <h2 className="font-semibold">Analisa Permasalahan</h2>
@@ -455,6 +457,7 @@ export default function LaporanPresensiPage() {
                 </tbody>
               </table>
             </div>
+            </SearchableList>
           </>
         )
       ) : loading && summary.length === 0 ? (
