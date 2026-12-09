@@ -6,6 +6,7 @@ import { HR_MODULES } from "@/lib/hr-modules";
 import { filterModulesForRole } from "@/lib/module-access";
 import { hasAnyPermission, hasPermission, canManageHrSettings } from "@/lib/roles";
 import { safePendingLeaveCount } from "@/lib/safe-db";
+import { getJakartaTodayStart } from "@/lib/timezone";
 
 export default async function HrDashboardPage() {
   const session = await getSession();
@@ -17,10 +18,10 @@ export default async function HrDashboardPage() {
   const canViewAttendance = hasAnyPermission(role, ["attendance:view", "attendance:manage"]);
   const canApproveLeave = hasAnyPermission(role, ["leave:approve_atasan", "leave:approve_hrd"]);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // Tanggal presensi disimpan per 00:00 WIB; jam server bisa UTC.
+  const today = getJakartaTodayStart();
 
-  const [userCount, openRecruitment, activeContracts, pendingExit, todayAttendance, pendingLeave] =
+  const [userCount, openRecruitment, activeContracts, pendingExit, todayAttendance, pendingLeave, noPushUsers] =
     await Promise.all([
       canViewUsers ? prisma.user.count({ where: { role: { not: "SUPER_ADMIN" } } }) : 0,
       canManageHr ? prisma.recruitment.count({ where: { status: { in: ["OPEN", "INTERVIEW", "OFFER"] } } }) : 0,
@@ -28,6 +29,13 @@ export default async function HrDashboardPage() {
       canManageHr ? prisma.exitRequest.count({ where: { status: { in: ["PENDING", "APPROVED", "CLEARANCE"] } } }) : 0,
       canViewAttendance ? prisma.attendance.count({ where: { date: today } }) : 0,
       canApproveLeave ? safePendingLeaveCount() : Promise.resolve(0),
+      canViewUsers
+        ? prisma.user.findMany({
+            where: { role: { not: "SUPER_ADMIN" }, pushSubscriptions: { none: {} } },
+            select: { nik: true, name: true, company: true },
+            orderBy: { name: "asc" },
+          })
+        : [],
     ]);
 
   const canHrSettings = canManageHrSettings(role);
@@ -35,11 +43,11 @@ export default async function HrDashboardPage() {
   const visibleModules = filterModulesForRole(role, HR_MODULES);
 
   const statCards = [
-    canViewUsers && { title: "Total Karyawan", value: userCount, accent: "blue" as const },
-    canViewAttendance && { title: "Hadir Hari Ini", value: todayAttendance, accent: "green" as const },
-    canManageHr && { title: "Rekrutmen Aktif", value: openRecruitment, accent: "orange" as const },
-    canManageHr && { title: "Exit Pending", value: pendingExit, accent: "red" as const },
-  ].filter(Boolean) as { title: string; value: number; accent: "blue" | "green" | "orange" | "red" }[];
+    canViewUsers && { title: "Total Karyawan", value: userCount, accent: "blue" as const, href: "/dashboard/karyawan" },
+    canViewAttendance && { title: "Hadir Hari Ini", value: todayAttendance, accent: "green" as const, href: "/dashboard/presensi/harian" },
+    canManageHr && { title: "Rekrutmen Aktif", value: openRecruitment, accent: "orange" as const, href: "/dashboard/hr/rekrutmen" },
+    canManageHr && { title: "Exit Pending", value: pendingExit, accent: "red" as const, href: "/dashboard/hr/exit" },
+  ].filter(Boolean) as { title: string; value: number; accent: "blue" | "green" | "orange" | "red"; href: string }[];
 
   return (
     <div className="space-y-6 p-8">
@@ -52,9 +60,48 @@ export default async function HrDashboardPage() {
       {statCards.length > 0 && (
         <div className={`grid grid-cols-2 gap-4 ${statCards.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-2"}`}>
           {statCards.map((card) => (
-            <StatCard key={card.title} title={card.title} value={card.value} accent={card.accent} />
+            <Link
+              key={card.title}
+              href={card.href}
+              className="rounded-2xl transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#503200]/40"
+            >
+              <StatCard title={card.title} value={card.value} accent={card.accent} />
+            </Link>
           ))}
         </div>
+      )}
+
+      {canViewUsers && (
+        <Card className="p-5 text-sm">
+          <details>
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-slate-800">🔔 Notifikasi clock in/out</span>
+              {noPushUsers.length === 0 ? (
+                <span className="text-emerald-700">Semua karyawan sudah mengaktifkan</span>
+              ) : (
+                <span className="text-amber-700">
+                  <strong>{noPushUsers.length}</strong> dari {userCount} karyawan belum mengaktifkan · lihat daftar
+                </span>
+              )}
+            </summary>
+            {noPushUsers.length > 0 && (
+              <div className="mt-3 space-y-2">
+                <p className="text-xs text-slate-500">
+                  Belum ada perangkat yang terdaftar. Minta karyawan membuka SuperApps lalu tekan <b>Aktifkan</b> pada
+                  popup notifikasi.
+                </p>
+                <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {noPushUsers.map((u) => (
+                    <li key={u.nik} className="flex justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5">
+                      <span className="truncate text-slate-800">{u.name}</span>
+                      <span className="shrink-0 text-xs text-slate-500">{u.company ?? "-"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </details>
+        </Card>
       )}
 
       {canManageHr && (
@@ -101,23 +148,25 @@ export default async function HrDashboardPage() {
               <Link
                 key={mod.slug}
                 href={mod.href}
-                className="rounded-xl border border-slate-200 bg-white px-5 py-4 hover:bg-slate-50 hover:border-slate-300 transition-colors"
+                className="group flex items-center gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 transition hover:border-[#503200]/25 hover:shadow-[0_6px_20px_-12px_rgba(80,50,0,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#503200]/40"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <p className="font-semibold text-slate-900">{mod.label}</p>
-                  <span
-                    className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
-                      mod.status === "active"
-                        ? "bg-emerald-50 text-emerald-700"
-                        : mod.status === "partial"
-                          ? "bg-amber-50 text-amber-700"
-                          : "bg-slate-100 text-slate-500"
-                    }`}
-                  >
-                    {mod.status}
-                  </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-slate-900">
+                    {mod.label}
+                    {mod.status !== "active" && (
+                      <span className="ml-2 align-middle text-xs font-medium text-slate-400">
+                        {mod.status === "partial" ? "Beta" : "Segera"}
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-sm text-slate-500">{mod.description}</p>
                 </div>
-                <p className="text-sm text-slate-500 mt-1">{mod.description}</p>
+                <span
+                  aria-hidden
+                  className="shrink-0 text-lg text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-[#503200]"
+                >
+                  →
+                </span>
               </Link>
             ))}
           </div>

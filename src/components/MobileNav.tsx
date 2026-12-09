@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { hasPermission, type Role } from "@/lib/roles";
 import { useNav } from "./NavContext";
+import { NotificationCenter } from "./NotificationCenter";
 
 type TabItem = {
   href: string;
@@ -116,7 +117,7 @@ export function MobileNav({ user }: { user: { role: Role } }) {
   const activeIndex = tabs.findIndex((tab) => tab.match(pathname));
   // Pil langsung bergeser saat diketuk; kembali ke halaman aktif begitu rute berganti
   const pillIndex = tapped && tapped.from === pathname ? tapped.index : activeIndex;
-  const slots = tabs.length + 1; // + tombol Menu
+  const slots = tabs.length + 2; // + Notifikasi & Menu
 
   return (
     <nav className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-md rounded-[1.75rem] border border-white/70 bg-white/85 shadow-[0_10px_30px_-6px_rgba(80,50,0,0.25),0_2px_8px_rgba(15,23,42,0.06)] ring-1 ring-[#503200]/5 backdrop-blur-xl lg:hidden">
@@ -153,6 +154,8 @@ export function MobileNav({ user }: { user: { role: Role } }) {
             </Link>
           );
         })}
+
+        <NotificationCenter />
 
         <button
           type="button"

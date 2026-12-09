@@ -8,9 +8,9 @@ type BrandLogoProps = {
 };
 
 const sizes = {
-  hero: { w: 360, h: 140, img: "h-[88px] sm:h-[104px]" },
-  sidebar: { w: 220, h: 88, img: "h-[64px]" },
-  compact: { w: 140, h: 56, img: "h-[40px]" },
+  hero: { w: 360, h: 171, img: "h-[88px] sm:h-[104px]" },
+  sidebar: { w: 220, h: 105, img: "h-[88px]" },
+  compact: { w: 140, h: 67, img: "h-[40px]" },
 } as const;
 
 export function BrandLogo({ variant = "hero", href, className = "" }: BrandLogoProps) {
@@ -26,7 +26,7 @@ export function BrandLogo({ variant = "hero", href, className = "" }: BrandLogoP
   const inner = (
     <div className={`${panelClass} ${className}`}>
       <Image
-        src="/logo-bci.png"
+        src="/logo-bci-wide.png"
         alt="Brown Cinnamon Indonesia"
         width={w}
         height={h}

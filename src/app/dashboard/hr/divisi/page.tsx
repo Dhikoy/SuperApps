@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { CompanySelect } from "@/components/CompanySelect";
 import { useToast } from "@/components/ToastProvider";
@@ -50,7 +49,6 @@ export default function DivisiPage() {
   return (
     <div className="space-y-6 p-8 max-w-3xl">
       <PageHeader title="Divisi" subtitle="Departemen/divisi per perusahaan" badge={`${departments.length} divisi`} />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">← Dashboard HR</Link>
 
       <form onSubmit={submit} className="rounded-xl border bg-white p-5 grid gap-3">
         <input placeholder="Nama divisi" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-field" required />

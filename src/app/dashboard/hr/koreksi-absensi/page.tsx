@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
@@ -104,9 +103,6 @@ export default function KoreksiAbsensiPage() {
             : `${items.length} data`
         }
       />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">
-        ← Dashboard HR
-      </Link>
 
       <DataTableShell>
         <DataTableToolbar

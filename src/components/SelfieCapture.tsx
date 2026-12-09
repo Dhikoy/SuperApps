@@ -69,6 +69,7 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
   const [faceHint, setFaceHint] = useState<"loading" | "ok" | "missing">("loading");
   const [captureError, setCaptureError] = useState("");
   const [capturing, setCapturing] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (captured) return;
@@ -151,7 +152,7 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
     return () => {
       active = false;
     };
-  }, [captured]);
+  }, [captured, attempt]);
 
   useEffect(() => {
     return () => {
@@ -225,7 +226,6 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
   if (captured) {
     return (
       <div className="space-y-2">
-        <p className="text-sm font-medium text-slate-700">Foto selfie wajah</p>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={captured}
@@ -247,19 +247,22 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
 
   return (
     <div className="space-y-3">
-      <div>
-        <p className="text-sm font-medium text-slate-700">
-          Foto selfie wajah <span className="text-red-500">*</span>
-        </p>
-        <p className="mt-1 text-xs text-slate-500">
-          Wajib wajah nyata dari kamera depan. Foto laptop, layar, atau galeri akan ditolak.
-        </p>
-      </div>
-
       {cameraError || modelError ? (
-        <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl p-3">
-          {cameraError || modelError}
-        </p>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>{cameraError ? "Kamera belum diizinkan. Izinkan akses kamera di browser." : modelError}</span>
+          {cameraError && (
+            <button
+              type="button"
+              onClick={() => {
+                setCameraError("");
+                setAttempt((n) => n + 1);
+              }}
+              className="shrink-0 font-semibold underline"
+            >
+              Coba lagi
+            </button>
+          )}
+        </div>
       ) : (
         <div className="relative overflow-hidden rounded-2xl bg-black aspect-[4/3]">
           <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover mirror" />
@@ -289,8 +292,9 @@ export function SelfieCapture({ onCapture, captured, onRetake }: Props) {
         type="button"
         onClick={handleCapture}
         disabled={blocked}
-        className="btn-primary w-full !py-4 text-base active:scale-[0.98]"
+        className="btn-secondary w-full gap-2 !py-3 text-sm font-semibold text-[#503200] disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]"
       >
+        <span aria-hidden>📷</span>
         {capturing ? "Memeriksa wajah…" : "Ambil Foto Wajah"}
       </button>
     </div>

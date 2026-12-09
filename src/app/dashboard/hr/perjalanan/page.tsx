@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { formatRupiah } from "@/lib/payroll-policy";
 import { useToast } from "@/components/ToastProvider";
@@ -75,7 +74,6 @@ export default function PerjalananPage() {
   return (
     <div className="space-y-6 p-8 max-w-4xl">
       <PageHeader title="Perjalanan Dinas" subtitle="SPPD dan persetujuan perjalanan" badge={`${trips.length} perjalanan`} />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">← Dashboard HR</Link>
 
       <form onSubmit={submit} className="rounded-xl border bg-white p-5 grid grid-cols-2 gap-3">
         <select value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })} className="input-field col-span-2" required>

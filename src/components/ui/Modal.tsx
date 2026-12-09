@@ -12,7 +12,8 @@ export function Modal({
 }: {
   title: string;
   subtitle: string;
-  onClose: () => void;
+  /** Kosongkan bila dialog wajib dijawab (tanpa tombol Tutup). */
+  onClose?: () => void;
   children: React.ReactNode;
   /** Lebih lebar untuk form berisi banyak kolom */
   wide?: boolean;
@@ -32,9 +33,11 @@ export function Modal({
             <h3 className="text-base font-semibold text-slate-900">{title}</h3>
             <p className="text-xs text-slate-500">{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} className="text-sm text-slate-500">
-            Tutup
-          </button>
+          {onClose && (
+            <button type="button" onClick={onClose} className="text-sm text-slate-500">
+              Tutup
+            </button>
+          )}
         </div>
         {children}
       </div>

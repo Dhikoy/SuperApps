@@ -8,13 +8,14 @@ export function parseArchiveDate(value: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** Nomor urut berikutnya: per kode dokumen per tahun (sama seperti invoice). */
+/** Nomor urut berikutnya: per jenis dokumen + per PT, reset tiap tahun. */
 export async function nextArchiveNumber(category: string, company: string, date: Date) {
   const year = date.getFullYear();
   const last = await prisma.archiveDocument.aggregate({
     _max: { sequence: true },
     where: {
       category,
+      company: company.trim().toUpperCase(),
       docDate: { gte: new Date(`${year}-01-01T00:00:00+07:00`), lt: new Date(`${year + 1}-01-01T00:00:00+07:00`) },
     },
   });

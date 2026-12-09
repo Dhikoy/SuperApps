@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
@@ -100,9 +99,6 @@ export default function OrganisasiPage() {
         badge={`${users.length} karyawan`}
       />
 
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">
-        ← Kembali ke Dashboard HR
-      </Link>
 
       <form onSubmit={saveSupervisor} className="rounded-xl border bg-white p-5 grid sm:grid-cols-3 gap-3">
         <select value={selectedNik} onChange={(e) => setSelectedNik(e.target.value)} className="input-field" required>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { canDeleteCompany, canManageCompanies } from "@/lib/roles";
 import { redirect } from "next/navigation";
@@ -15,9 +14,6 @@ export default async function PtPage() {
 
   return (
     <div className="space-y-4 p-8">
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">
-        ← Dashboard HR
-      </Link>
       <CompanyManager canDelete={canDelete} />
     </div>
   );

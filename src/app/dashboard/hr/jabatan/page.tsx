@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { CompanySelect } from "@/components/CompanySelect";
 import { formatRupiah } from "@/lib/payroll-policy";
@@ -50,7 +49,6 @@ export default function JabatanPage() {
   return (
     <div className="space-y-6 p-8 max-w-3xl">
       <PageHeader title="Jabatan & Grade" subtitle="Master jabatan dan level grade" badge={`${grades.length} jabatan`} />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">← Dashboard HR</Link>
 
       <form onSubmit={submit} className="rounded-xl border bg-white p-5 grid grid-cols-2 gap-3">
         <input placeholder="Nama jabatan" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-field col-span-2" required />

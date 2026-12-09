@@ -152,19 +152,27 @@ export function Sidebar({ user }: { user: { name: string; role: Role } }) {
         <SidebarContent user={user} />
       </aside>
 
-      {menuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            aria-label="Tutup menu"
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            onClick={() => setMenuOpen(false)}
-          />
-          <aside className="absolute left-0 top-0 bottom-0 w-[min(280px,88vw)] flex flex-col sidebar-light shadow-2xl animate-fade-in">
-            <SidebarContent user={user} onNavigate={() => setMenuOpen(false)} />
-          </aside>
-        </div>
-      )}
+      {/* tetap ter-mount agar bisa meluncur keluar saat ditutup; inert saat tertutup */}
+      <div
+        className={`fixed inset-0 z-50 lg:hidden ${menuOpen ? "" : "pointer-events-none"}`}
+        inert={!menuOpen}
+      >
+        <button
+          type="button"
+          aria-label="Tutup menu"
+          className={`absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300 ease-out motion-reduce:transition-none ${
+            menuOpen ? "opacity-100" : "opacity-0"
+          }`}
+          onClick={() => setMenuOpen(false)}
+        />
+        <aside
+          className={`absolute left-0 top-0 bottom-0 w-[min(280px,88vw)] flex flex-col sidebar-light shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            menuOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <SidebarContent user={user} onNavigate={() => setMenuOpen(false)} />
+        </aside>
+      </div>
     </>
   );
 }
