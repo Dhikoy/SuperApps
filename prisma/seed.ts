@@ -111,7 +111,7 @@ async function main() {
     },
   });
 
-  const shiftMalamA = await prisma.workSchedule.create({
+  await prisma.workSchedule.create({
     data: {
       shiftName: "Shift Malam A",
       standardClockIn: "22:00",
@@ -120,7 +120,7 @@ async function main() {
     },
   });
 
-  const shiftMalamB = await prisma.workSchedule.create({
+  await prisma.workSchedule.create({
     data: {
       shiftName: "Shift Malam B",
       standardClockIn: "23:00",
@@ -129,13 +129,13 @@ async function main() {
     },
   });
 
-  const bcg1 = await prisma.workSchedule.create({
+  await prisma.workSchedule.create({
     data: { shiftName: "BCG 1", standardClockIn: "06:00", standardClockOut: "14:00", isActive: true },
   });
-  const bcg2 = await prisma.workSchedule.create({
+  await prisma.workSchedule.create({
     data: { shiftName: "BCG 2", standardClockIn: "09:00", standardClockOut: "17:00", isActive: true },
   });
-  const bcg3 = await prisma.workSchedule.create({
+  await prisma.workSchedule.create({
     data: { shiftName: "BCG 3", standardClockIn: "14:00", standardClockOut: "22:00", isActive: true },
   });
 
@@ -197,10 +197,11 @@ async function main() {
   await prisma.companyPresensiConfig.createMany({
     data: [
       { company: "BCI", officeLocationId: jakarta?.id, workScheduleId: shiftPagi.id, workDaysPerMonth: 22 },
-      { company: "MKTECH", officeLocationId: bekasi?.id, workScheduleId: shiftMalamA.id, workDaysPerMonth: 22 },
-      { company: "MNT", officeLocationId: tangerang?.id, workScheduleId: shiftMalamB.id, workDaysPerMonth: 22 },
+      { company: "MKTECH", officeLocationId: bekasi?.id, workScheduleId: shiftPagi.id, workDaysPerMonth: 22 },
+      { company: "MNT", officeLocationId: tangerang?.id, workScheduleId: shiftPagi.id, workDaysPerMonth: 22 },
       { company: "DPI", officeLocationId: jakarta?.id, workScheduleId: shiftPagi.id, workDaysPerMonth: 22 },
-      { company: "LBB", officeLocationId: bekasi?.id, workScheduleId: bcg2.id, workDaysPerMonth: 26, shiftOptions: JSON.stringify([bcg1.id, bcg2.id, bcg3.id]) },
+      // Shift LBB (BCG 1/2/3) belum dipakai: sementara semua PT masuk 09:00.
+      { company: "LBB", officeLocationId: bekasi?.id, workScheduleId: shiftPagi.id, workDaysPerMonth: 26 },
       { company: "PIC", officeLocationId: jakarta?.id, workScheduleId: shiftPagi.id, workDaysPerMonth: 22 },
     ],
   });
