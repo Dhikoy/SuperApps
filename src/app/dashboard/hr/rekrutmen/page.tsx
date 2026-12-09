@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { CompanySelect } from "@/components/CompanySelect";
 import { useToast } from "@/components/ToastProvider";
@@ -72,7 +71,6 @@ export default function RekrutmenPage() {
   return (
     <div className="space-y-6 p-8 max-w-4xl">
       <PageHeader title="Rekrutmen" subtitle="Pipeline kandidat dan posisi terbuka" badge={`${items.length} kandidat`} />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">← Dashboard HR</Link>
 
       <form onSubmit={submit} className="rounded-xl border bg-white p-5 grid grid-cols-2 gap-3">
         <input placeholder="Posisi" value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} className="input-field" required />

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
@@ -80,7 +79,6 @@ export default function OnboardingPage() {
   return (
     <div className="space-y-6 p-8 max-w-3xl">
       <PageHeader title="Onboarding" subtitle="Checklist orientasi karyawan baru" badge={`${tasks.length} task`} />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">← Dashboard HR</Link>
 
       {progressByUser.length > 0 && (
         <div className="rounded-xl border bg-white p-5 space-y-3">

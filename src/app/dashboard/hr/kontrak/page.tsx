@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
@@ -73,7 +72,6 @@ export default function KontrakPage() {
   return (
     <div className="space-y-6 p-8 max-w-4xl">
       <PageHeader title="Kontrak Kerja" subtitle="PKWT, PKWTT, dan masa berlaku" badge={`${contracts.length} kontrak`} />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">← Dashboard HR</Link>
 
       {expiringSoon.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

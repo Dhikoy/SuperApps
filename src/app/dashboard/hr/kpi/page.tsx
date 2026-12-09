@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
@@ -61,7 +60,6 @@ export default function KpiPage() {
   return (
     <div className="space-y-6 p-8 max-w-3xl">
       <PageHeader title="Penilaian Kinerja (KPI)" subtitle="Review kinerja per periode" badge={`${reviews.length} review`} />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">← Dashboard HR</Link>
 
       <form onSubmit={submit} className="rounded-xl border bg-white p-5 grid gap-3">
         <select value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })} className="input-field" required>

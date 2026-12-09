@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { SelfieCapture } from "@/components/SelfieCapture";
 import { LiveClock, jakartaHHMM } from "@/components/LiveClock";
+import { FrostedDigitalClock } from "@/components/ui/frosted-digital-clock";
 import { MAX_GPS_ACCURACY_M } from "@/lib/gps-check";
 
 type Schedule = {
@@ -131,6 +132,7 @@ export default function ClockInPage() {
     : null;
   const insideOffice = Boolean(nearest && nearest.dist <= nearest.radiusMeters);
   const locationOk = Boolean(location) && (freeLocation || insideOffice);
+  const stepsDone = Number(locationOk) + Number(Boolean(selfie));
 
   async function submit() {
     if (!selfie || !location) return;
@@ -229,7 +231,17 @@ export default function ClockInPage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <div className="text-center">
-        <LiveClock className="block font-mono text-5xl font-bold tracking-tight text-slate-900" />
+        <FrostedDigitalClock
+          timeZone="Asia/Jakarta"
+          locale="id-ID"
+          width={360}
+          bare
+          digitColor="#1a1208"
+          showFocus={false}
+          showFrostControl={false}
+          backgroundColor="transparent"
+          padding="4px 0 14px"
+        />
         <LiveClock dateOnly className="mt-1 block text-sm text-slate-500" />
         {schedule && (
           <p className="mt-2 text-xs text-slate-400">
@@ -254,106 +266,182 @@ export default function ClockInPage() {
       )}
 
       {(mode === "in" || mode === "out") && (
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="text-lg font-bold text-slate-900">{mode === "in" ? "Clock In" : "Clock Out"}</h1>
-            {mode === "out" && today?.clockInTime && (
-              <span className="text-xs text-slate-500">
-                Masuk <span className="font-mono font-semibold text-slate-700">{today.clockInTime}</span>
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-[#fdf6e8] px-5 py-3.5">
+            <div>
+              <h1 className="text-lg font-bold text-[#503200]">{mode === "in" ? "Clock In" : "Clock Out"}</h1>
+              <p className="text-xs text-[#503200]/70">
+                {stepsDone}/2 langkah selesai{stepsDone === 2 ? " — siap dikirim" : ""}
+              </p>
+            </div>
+            {mode === "out" && today?.clockInTime ? (
+              <span className="rounded-full bg-white px-3 py-1 text-xs text-slate-500 ring-1 ring-[#503200]/10">
+                Masuk <span className="font-mono font-semibold text-slate-800">{today.clockInTime}</span>
               </span>
+            ) : (
+              <div className="flex gap-1" aria-hidden>
+                {[locationOk, Boolean(selfie)].map((ok, i) => (
+                  <span key={i} className={`h-1.5 w-6 rounded-full ${ok ? "bg-emerald-500" : "bg-[#503200]/15"}`} />
+                ))}
+              </div>
             )}
           </div>
 
-          {/* Status lokasi */}
-          {gpsError ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-              <span>{gpsError}</span>
-              <button type="button" onClick={requestLocation} className="shrink-0 font-semibold underline">
-                Coba lagi
-              </button>
-            </div>
-          ) : !location ? (
-            <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">Mencari lokasi…</div>
-          ) : locationOk ? (
-            <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-              ✓ Lokasi sesuai
-              <span className="font-normal text-emerald-700">
-                {insideOffice && nearest
-                  ? ` · ${nearest.name}`
-                  : config?.onBusinessTrip
-                    ? " · perjalanan dinas"
-                    : " · presensi bebas lokasi"}
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              <span>
-                Di luar area kantor
-                {nearest ? ` (${formatDistance(nearest.dist)} dari ${nearest.name})` : ""}
-              </span>
-              <button type="button" onClick={requestLocation} className="shrink-0 font-semibold underline">
-                Perbarui
-              </button>
-            </div>
-          )}
+          <ol className="divide-y divide-slate-100">
+            <Step n={1} title="Lokasi" done={locationOk}>
+              {gpsError ? (
+                <Notice tone="amber" action={{ label: "Izinkan lokasi", onClick: requestLocation }}>
+                  GPS belum diizinkan. Nyalakan GPS lalu izinkan akses lokasi.
+                </Notice>
+              ) : !location ? (
+                <p className="flex items-center gap-2 text-sm text-slate-500">
+                  <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-[#503200]" />
+                  Mencari lokasi…
+                </p>
+              ) : locationOk ? (
+                <p className="text-sm text-emerald-700">
+                  {insideOffice && nearest
+                    ? `Di ${nearest.name} · ${formatDistance(nearest.dist)}`
+                    : config?.onBusinessTrip
+                      ? "Perjalanan dinas — bebas lokasi"
+                      : "Presensi bebas lokasi"}
+                </p>
+              ) : (
+                <Notice tone="amber" action={{ label: "Perbarui", onClick: requestLocation }}>
+                  Di luar area kantor{nearest ? ` (${formatDistance(nearest.dist)} dari ${nearest.name})` : ""}
+                </Notice>
+              )}
 
-          {mode === "in" && mustPickShift && (
-            <select
-              value={jamKerjaId}
-              onChange={(e) => setJamKerjaId(e.target.value)}
-              className="input-field w-full !py-3 text-sm"
-              aria-label="Pilih shift"
+              {location && !gpsError && location.accuracy > MAX_GPS_ACCURACY_M && (
+                <p role="alert" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+                  Sinyal GPS kurang akurat (±{Math.round(location.accuracy)} m). Nyalakan mode akurasi tinggi, tunggu
+                  sebentar di dekat jendela, lalu{" "}
+                  <button type="button" onClick={requestLocation} className="font-semibold underline">
+                    perbarui lokasi
+                  </button>
+                  .
+                </p>
+              )}
+
+              {location && !gpsError && (
+                <details className="mt-2 text-xs text-slate-400">
+                  <summary className="cursor-pointer select-none">Detail lokasi</summary>
+                  <p className="mt-2 font-mono">
+                    {location.lat.toFixed(6)}, {location.lng.toFixed(6)} (±{Math.round(location.accuracy)} m)
+                  </p>
+                  {!freeLocation && (
+                    <p className="mt-1">
+                      Di luar kota? Ajukan Perjalanan Dinas di Modul HR. Setelah disetujui, presensi bisa dari lokasi
+                      mana pun.
+                    </p>
+                  )}
+                </details>
+              )}
+            </Step>
+
+            <Step
+              n={2}
+              title="Foto wajah"
+              hint="Wajah nyata dari kamera depan. Foto layar atau galeri ditolak."
+              done={Boolean(selfie)}
             >
-              {shiftChoices.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.shiftName} — {s.standardClockIn} s/d {s.standardClockOut}
-                </option>
-              ))}
-            </select>
-          )}
+              {mode === "in" && mustPickShift && (
+                <select
+                  value={jamKerjaId}
+                  onChange={(e) => setJamKerjaId(e.target.value)}
+                  className="input-field mb-3 w-full !py-3 text-sm"
+                  aria-label="Pilih shift"
+                >
+                  {shiftChoices.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.shiftName} — {s.standardClockIn} s/d {s.standardClockOut}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <SelfieCapture captured={selfie} onCapture={setSelfie} onRetake={() => setSelfie(null)} />
+            </Step>
+          </ol>
 
-          <SelfieCapture captured={selfie} onCapture={setSelfie} onRetake={() => setSelfie(null)} />
-
-          {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-
-          {selfie && (
+          <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 p-5">
+            {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
             <button
               type="button"
               onClick={submit}
-              disabled={submitting || !location || !!gpsError}
+              disabled={submitting || !location || !!gpsError || !selfie}
               className="btn-primary w-full !py-4 text-base active:scale-[0.98]"
             >
-              {submitting ? "Menyimpan…" : mode === "in" ? "Kirim Clock In" : "Kirim Clock Out"}
+              {submitting
+                ? "Menyimpan…"
+                : !location || gpsError
+                  ? "Izinkan lokasi dulu"
+                  : !selfie
+                    ? "Ambil foto wajah dulu"
+                    : mode === "in"
+                      ? "Kirim Clock In"
+                      : "Kirim Clock Out"}
             </button>
-          )}
-
-          {location && !gpsError && location.accuracy > MAX_GPS_ACCURACY_M && (
-            <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
-              Sinyal GPS kurang akurat (±{Math.round(location.accuracy)} m). Nyalakan GPS / mode akurasi tinggi, tunggu
-              sebentar di dekat jendela, lalu{" "}
-              <button type="button" onClick={requestLocation} className="font-semibold underline">
-                perbarui lokasi
-              </button>
-              .
-            </p>
-          )}
-
-          {location && !gpsError && (
-            <details className="text-xs text-slate-400">
-              <summary className="cursor-pointer select-none">Detail lokasi</summary>
-              <p className="mt-2 font-mono">
-                {location.lat.toFixed(6)}, {location.lng.toFixed(6)} (±{Math.round(location.accuracy)} m)
-              </p>
-              {!freeLocation && (
-                <p className="mt-1">
-                  Di luar kota? Ajukan Perjalanan Dinas di Modul HR. Setelah disetujui, presensi bisa dari lokasi mana
-                  pun.
-                </p>
-              )}
-            </details>
-          )}
+          </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function Step({
+  n,
+  title,
+  hint,
+  done,
+  children,
+}: {
+  n: number;
+  title: string;
+  hint?: string;
+  done: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="flex gap-3 px-5 py-4">
+      <span
+        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+          done ? "bg-emerald-500 text-white" : "bg-[#503200]/10 text-[#503200]"
+        }`}
+        aria-hidden
+      >
+        {done ? "✓" : n}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-slate-900">
+          {title}
+          {done && <span className="sr-only"> (selesai)</span>}
+        </p>
+        {hint && <p className="mb-2 text-xs text-slate-500">{hint}</p>}
+        <div className={hint ? "" : "mt-1"}>{children}</div>
+      </div>
+    </li>
+  );
+}
+
+function Notice({
+  tone,
+  action,
+  children,
+}: {
+  tone: "amber";
+  action: { label: string; onClick: () => void };
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm ${
+        tone === "amber" ? "border border-amber-200 bg-amber-50 text-amber-900" : ""
+      }`}
+    >
+      <span>{children}</span>
+      <button type="button" onClick={action.onClick} className="shrink-0 font-semibold underline">
+        {action.label}
+      </button>
     </div>
   );
 }

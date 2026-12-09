@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { MONTHS_ID } from "@/lib/period";
@@ -58,7 +57,6 @@ export default function SlipGajiPage() {
   return (
     <div className="space-y-6 p-8 max-w-4xl">
       <PageHeader title="Slip Gaji" subtitle="Slip gaji per karyawan per periode" />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline print:hidden">← Dashboard HR</Link>
 
       <div className="flex flex-wrap gap-3 print:hidden">
         <select value={month} onChange={(e) => setMonth(Number(e.target.value))} className="input-field w-auto">

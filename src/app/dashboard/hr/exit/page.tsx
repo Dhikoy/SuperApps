@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
@@ -85,7 +84,6 @@ export default function ExitPage() {
   return (
     <div className="space-y-6 p-8 max-w-4xl">
       <PageHeader title="Exit Management" subtitle="Offboarding, resign, dan clearance" badge={`${exits.length} proses`} />
-      <Link href="/dashboard/hr" className="text-sm text-blue-600 hover:underline">← Dashboard HR</Link>
 
       <div className="flex flex-wrap gap-2 text-xs text-slate-600">
         {["PENDING", "APPROVED", "CLEARANCE", "COMPLETED"].map((s, i) => (
