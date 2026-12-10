@@ -236,7 +236,7 @@ export default function ClockInPage() {
           locale="id-ID"
           width={360}
           bare
-          digitColor="#1a1208"
+          digitColor="currentColor"
           showFocus={false}
           showFrostControl={false}
           backgroundColor="transparent"

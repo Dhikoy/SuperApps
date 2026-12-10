@@ -148,8 +148,10 @@ export function Sidebar({ user }: { user: { name: string; role: Role } }) {
 
   return (
     <>
-      <aside className="hidden lg:flex sticky top-0 h-dvh w-[260px] shrink-0 flex-col sidebar-light">
-        <SidebarContent user={user} />
+      <aside className="hidden lg:block sticky top-0 h-dvh w-[284px] shrink-0 p-3 pr-0">
+        <div className="flex h-full flex-col overflow-hidden rounded-[1.75rem] floating-bar bg-white text-[#1a1208] border border-white/70 shadow-[0_10px_30px_-10px_rgba(80,50,0,0.25)] ring-1 ring-[#503200]/5">
+          <SidebarContent user={user} />
+        </div>
       </aside>
 
       {/* tetap ter-mount agar bisa meluncur keluar saat ditutup; inert saat tertutup */}
@@ -166,8 +168,9 @@ export function Sidebar({ user }: { user: { name: string; role: Role } }) {
           onClick={() => setMenuOpen(false)}
         />
         <aside
-          className={`absolute left-0 top-0 bottom-0 w-[min(280px,88vw)] flex flex-col sidebar-light shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-            menuOpen ? "translate-x-0" : "-translate-x-full"
+          // mengambang: berjarak dari tepi layar, sudut membulat seperti navbar bawah
+          className={`absolute left-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] w-[min(280px,calc(100vw-4.5rem))] flex flex-col overflow-hidden rounded-[1.75rem] floating-bar bg-white text-[#1a1208] border border-white/70 shadow-[0_20px_50px_-12px_rgba(80,50,0,0.45)] ring-1 ring-[#503200]/5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            menuOpen ? "translate-x-0" : "-translate-x-[calc(100%+2rem)]"
           }`}
         >
           <SidebarContent user={user} onNavigate={() => setMenuOpen(false)} />

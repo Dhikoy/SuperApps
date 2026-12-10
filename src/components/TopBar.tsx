@@ -6,6 +6,7 @@ import { ROLE_LABELS, type Role } from "@/lib/roles";
 import { useNav } from "./NavContext";
 import { BrandLogo } from "./BrandLogo";
 import { LogoutButton } from "./LogoutButton";
+import { ThemeToggle } from "./ThemeToggle";
 
 function UserMenu({ user }: { user: { name: string; role: Role } }) {
   const [open, setOpen] = useState(false);
@@ -95,7 +96,7 @@ export function TopBar({ user }: { user: { name: string; role: Role } }) {
   });
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#e8dfd0] px-4 sm:px-6 lg:px-8 shadow-sm">
+    <header className="sticky top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-40 mx-3 mt-[calc(0.75rem+env(safe-area-inset-top,0px))] rounded-[1.75rem] floating-bar border border-white/70 bg-white/85 px-2.5 shadow-[0_10px_30px_-10px_rgba(80,50,0,0.25)] ring-1 ring-[#503200]/5 backdrop-blur-xl sm:px-4 lg:px-5">
       <div className="flex h-14 sm:h-16 items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -125,7 +126,10 @@ export function TopBar({ user }: { user: { name: string; role: Role } }) {
           </div>
         </div>
 
-        <UserMenu user={user} />
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <ThemeToggle />
+          <UserMenu user={user} />
+        </div>
 
       </div>
     </header>
