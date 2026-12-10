@@ -617,6 +617,257 @@ html[data-splash="off"] .app-splash {
 }
 
 /* Cetak hanya isi .print-area (mis. slip di dalam popup) */
+/* ══════════════════════════════════════════════════════════════════════════
+   Mode gelap (html.dark) — "cokelat malam".
+   Warna identitas tetap: tombol/hero cokelat #503200, aksen kuning #f7c200, panel logo krem.
+   Yang dibalik hanya warna netral (slate, putih) dan tint terang (bg-*-50…200, teks *-700…900),
+   lewat variabel palet Tailwind v4, jadi semua halaman ikut tanpa kelas dark: per komponen.
+   ══════════════════════════════════════════════════════════════════════════ */
+html.dark {
+  color-scheme: dark;
+  --background: #14100b;
+  --foreground: #ede6dc;
+  --surface: #1c1610;
+  --border: #3a2f24;
+  --border-soft: #2c241b;
+  --brand-light: #2e2315;
+  --text-muted: #a8998a;
+  --text-secondary: #d6ccbf;
+
+  /* netral hangat (slate → cokelat gelap), dibalik: 50 = permukaan gelap, 900 = teks terang */
+  --color-slate-50: #231c15;
+  --color-slate-100: #2b231a;
+  --color-slate-200: #3a2f24;
+  --color-slate-300: #4d4033;
+  --color-slate-400: #8c7d6b;
+  --color-slate-500: #a8998a;
+  --color-slate-600: #c2b6a7;
+  --color-slate-700: #d6ccbf;
+  --color-slate-800: #e6ded3;
+  --color-slate-900: #f2ece4;
+  --color-slate-950: #faf6f0;
+
+  /* tint status (merah/kuning/hijau/…): terang ↔ gelap */
+  --color-red-50: oklch(25.8% 0.092 26.042);
+  --color-red-100: oklch(39.6% 0.141 25.723);
+  --color-red-200: oklch(44.4% 0.177 26.899);
+  --color-red-300: oklch(50.5% 0.213 27.518);
+  --color-red-700: oklch(80.8% 0.114 19.571);
+  --color-red-800: oklch(88.5% 0.062 18.334);
+  --color-red-900: oklch(93.6% 0.032 17.717);
+  --color-red-950: oklch(97.1% 0.013 17.38);
+  --color-amber-50: oklch(27.9% 0.077 45.635);
+  --color-amber-100: oklch(41.4% 0.112 45.904);
+  --color-amber-200: oklch(47.3% 0.137 46.201);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-amber-700: oklch(87.9% 0.169 91.605);
+  --color-amber-800: oklch(92.4% 0.12 95.746);
+  --color-amber-900: oklch(96.2% 0.059 95.617);
+  --color-amber-950: oklch(98.7% 0.022 95.277);
+  --color-emerald-50: oklch(26.2% 0.051 172.552);
+  --color-emerald-100: oklch(37.8% 0.077 168.94);
+  --color-emerald-200: oklch(43.2% 0.095 166.913);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-emerald-700: oklch(84.5% 0.143 164.978);
+  --color-emerald-800: oklch(90.5% 0.093 164.15);
+  --color-emerald-900: oklch(95% 0.052 163.051);
+  --color-emerald-950: oklch(97.9% 0.021 166.113);
+  --color-orange-50: oklch(26.6% 0.079 36.259);
+  --color-orange-100: oklch(40.8% 0.123 38.172);
+  --color-orange-200: oklch(47% 0.157 37.304);
+  --color-orange-300: oklch(55.3% 0.195 38.402);
+  --color-orange-700: oklch(83.7% 0.128 66.29);
+  --color-orange-800: oklch(90.1% 0.076 70.697);
+  --color-orange-900: oklch(95.4% 0.038 75.164);
+  --color-orange-950: oklch(98% 0.016 73.684);
+  --color-blue-50: oklch(28.2% 0.091 267.935);
+  --color-blue-100: oklch(37.9% 0.146 265.522);
+  --color-blue-200: oklch(42.4% 0.199 265.638);
+  --color-blue-300: oklch(48.8% 0.243 264.376);
+  --color-blue-700: oklch(80.9% 0.105 251.813);
+  --color-blue-800: oklch(88.2% 0.059 254.128);
+  --color-blue-900: oklch(93.2% 0.032 255.585);
+  --color-blue-950: oklch(97% 0.014 254.604);
+  --color-sky-50: oklch(29.3% 0.066 243.157);
+  --color-sky-100: oklch(39.1% 0.09 240.876);
+  --color-sky-200: oklch(44.3% 0.11 240.79);
+  --color-sky-300: oklch(50% 0.134 242.749);
+  --color-sky-700: oklch(82.8% 0.111 230.318);
+  --color-sky-800: oklch(90.1% 0.058 230.902);
+  --color-sky-900: oklch(95.1% 0.026 236.824);
+  --color-sky-950: oklch(97.7% 0.013 236.62);
+  --color-rose-50: oklch(27.1% 0.105 12.094);
+  --color-rose-100: oklch(41% 0.159 10.272);
+  --color-rose-200: oklch(45.5% 0.188 13.697);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-rose-700: oklch(81% 0.117 11.638);
+  --color-rose-800: oklch(89.2% 0.058 10.001);
+  --color-rose-900: oklch(94.1% 0.03 12.58);
+  --color-rose-950: oklch(96.9% 0.015 12.422);
+  --color-violet-50: oklch(28.3% 0.141 291.089);
+  --color-violet-100: oklch(38% 0.189 293.745);
+  --color-violet-200: oklch(43.2% 0.232 292.759);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+  --color-violet-700: oklch(81.1% 0.111 293.571);
+  --color-violet-800: oklch(89.4% 0.057 293.283);
+  --color-violet-900: oklch(94.3% 0.029 294.588);
+  --color-violet-950: oklch(96.9% 0.016 293.756);
+  --color-green-50: oklch(26.6% 0.065 152.934);
+  --color-green-100: oklch(39.3% 0.095 152.535);
+  --color-green-200: oklch(44.8% 0.119 151.328);
+  --color-green-300: oklch(52.7% 0.154 150.069);
+  --color-green-700: oklch(87.1% 0.15 154.449);
+  --color-green-800: oklch(92.5% 0.084 155.995);
+  --color-green-900: oklch(96.2% 0.044 156.743);
+  --color-green-950: oklch(98.2% 0.018 155.826);
+  --color-yellow-50: oklch(28.6% 0.066 53.813);
+  --color-yellow-100: oklch(42.1% 0.095 57.708);
+  --color-yellow-200: oklch(47.6% 0.114 61.907);
+  --color-yellow-300: oklch(55.4% 0.135 66.442);
+  --color-yellow-700: oklch(90.5% 0.182 98.111);
+  --color-yellow-800: oklch(94.5% 0.129 101.54);
+  --color-yellow-900: oklch(97.3% 0.071 103.193);
+  --color-yellow-950: oklch(98.7% 0.026 102.212);
+  --color-purple-50: oklch(29.1% 0.149 302.717);
+  --color-purple-100: oklch(38.1% 0.176 304.987);
+  --color-purple-200: oklch(43.8% 0.218 303.724);
+  --color-purple-300: oklch(49.6% 0.265 301.924);
+  --color-purple-700: oklch(82.7% 0.119 306.383);
+  --color-purple-800: oklch(90.2% 0.063 306.703);
+  --color-purple-900: oklch(94.6% 0.033 307.174);
+  --color-purple-950: oklch(97.7% 0.014 308.299);
+  --color-indigo-50: oklch(25.7% 0.09 281.288);
+  --color-indigo-100: oklch(35.9% 0.144 278.697);
+  --color-indigo-200: oklch(39.8% 0.195 277.366);
+  --color-indigo-300: oklch(45.7% 0.24 277.023);
+  --color-indigo-700: oklch(78.5% 0.115 274.713);
+  --color-indigo-800: oklch(87% 0.065 274.039);
+  --color-indigo-900: oklch(93% 0.034 272.788);
+  --color-indigo-950: oklch(96.2% 0.018 272.314);
+  --color-cyan-50: oklch(30.2% 0.056 229.695);
+  --color-cyan-100: oklch(39.8% 0.07 227.392);
+  --color-cyan-200: oklch(45% 0.085 224.283);
+  --color-cyan-300: oklch(52% 0.105 223.128);
+  --color-cyan-700: oklch(86.5% 0.127 207.078);
+  --color-cyan-800: oklch(91.7% 0.08 205.041);
+  --color-cyan-900: oklch(95.6% 0.045 203.388);
+  --color-cyan-950: oklch(98.4% 0.019 200.873);
+  --color-teal-50: oklch(27.7% 0.046 192.524);
+  --color-teal-100: oklch(38.6% 0.063 188.416);
+  --color-teal-200: oklch(43.7% 0.078 188.216);
+  --color-teal-300: oklch(51.1% 0.096 186.391);
+  --color-teal-700: oklch(85.5% 0.138 181.071);
+  --color-teal-800: oklch(91% 0.096 180.426);
+  --color-teal-900: oklch(95.3% 0.051 180.801);
+  --color-teal-950: oklch(98.4% 0.014 180.72);
+}
+
+html.dark .bg-red-700,
+html.dark .hover\:bg-red-700:hover { background-color: oklch(50.5% 0.213 27.518); }
+html.dark .bg-amber-700,
+html.dark .hover\:bg-amber-700:hover { background-color: oklch(55.5% 0.163 48.998); }
+html.dark .bg-emerald-700,
+html.dark .hover\:bg-emerald-700:hover { background-color: oklch(50.8% 0.118 165.612); }
+html.dark .bg-orange-700,
+html.dark .hover\:bg-orange-700:hover { background-color: oklch(55.3% 0.195 38.402); }
+html.dark .bg-blue-700,
+html.dark .hover\:bg-blue-700:hover { background-color: oklch(48.8% 0.243 264.376); }
+html.dark .bg-sky-700,
+html.dark .hover\:bg-sky-700:hover { background-color: oklch(50% 0.134 242.749); }
+html.dark .bg-rose-700,
+html.dark .hover\:bg-rose-700:hover { background-color: oklch(51.4% 0.222 16.935); }
+html.dark .bg-violet-700,
+html.dark .hover\:bg-violet-700:hover { background-color: oklch(49.1% 0.27 292.581); }
+html.dark .bg-green-700,
+html.dark .hover\:bg-green-700:hover { background-color: oklch(52.7% 0.154 150.069); }
+html.dark .bg-yellow-700,
+html.dark .hover\:bg-yellow-700:hover { background-color: oklch(55.4% 0.135 66.442); }
+html.dark .bg-purple-700,
+html.dark .hover\:bg-purple-700:hover { background-color: oklch(49.6% 0.265 301.924); }
+html.dark .bg-indigo-700,
+html.dark .hover\:bg-indigo-700:hover { background-color: oklch(45.7% 0.24 277.023); }
+html.dark .bg-cyan-700,
+html.dark .hover\:bg-cyan-700:hover { background-color: oklch(52% 0.105 223.128); }
+html.dark .bg-teal-700,
+html.dark .hover\:bg-teal-700:hover { background-color: oklch(51.1% 0.096 186.391); }
+
+/* tombol/label gelap (bg-slate-800/900 + teks putih) tetap gelap */
+html.dark .bg-slate-900,
+html.dark .bg-slate-800,
+html.dark .hover\:bg-slate-800:hover { background-color: #3a2f24; }
+
+/* permukaan putih → kartu gelap (text-white tidak disentuh) */
+html.dark .bg-white { background-color: var(--surface); }
+html.dark .bg-white\/85 { background-color: rgb(28 22 16 / 0.85); }
+html.dark .bg-white\/70,
+html.dark .hover\:bg-white\/80:hover { background-color: rgb(28 22 16 / 0.75); }
+html.dark .ring-white { --tw-ring-color: var(--surface); }
+html.dark .border-white\/70 { border-color: rgb(255 255 255 / 0.06); }
+/* sidebar, navbar atas & navbar bawah: garis tepi putih → pendar cokelat */
+html.dark .floating-bar {
+  border-color: rgb(201 154 74 / 0.28) !important;
+  box-shadow:
+    0 0 0 1px rgb(122 79 0 / 0.35),
+    0 0 24px -4px rgb(201 140 40 / 0.28),
+    0 14px 40px -14px rgb(80 50 0 / 0.6) !important;
+}
+
+/* warna merek tertulis langsung (hex) → versi terang yang masih cokelat-emas */
+html.dark .text-\[\#503200\],
+html.dark .hover\:text-\[\#503200\]:hover { color: #e3c07e; }
+html.dark .text-\[\#7a4f00\] { color: #d9ad5f; }
+/* varian transparan cokelat merek (mis. text-[#503200]/70, bg-[#503200]/10) */
+html.dark [class*="text-[#503200]/"] { color: rgb(227 192 126 / 0.75); }
+html.dark [class*=" bg-[#503200]/"],
+html.dark [class^="bg-[#503200]/"] { background-color: rgb(227 192 126 / 0.14); }
+html.dark .text-\[\#1a1208\] { color: var(--foreground); }
+html.dark .text-\[\#4a3d2e\] { color: #d6ccbf; }
+html.dark .text-\[\#a08862\],
+html.dark .text-\[\#a08a63\] { color: #b39d7a; }
+html.dark .bg-\[\#fdf6e8\],
+html.dark .hover\:bg-\[\#fdf6e8\]:hover,
+html.dark .bg-\[\#f3ecdf\],
+html.dark .bg-\[\#faf8f4\] { background-color: var(--brand-light); }
+html.dark .bg-\[\#e8dfd0\] { background-color: var(--border); }
+html.dark .border-\[\#e8dfd0\],
+html.dark .border-\[\#e2d6c0\] { border-color: var(--border); }
+html.dark .ring-\[\#e8dfd0\] { --tw-ring-color: var(--border); }
+html.dark .border-\[\#503200\] { border-color: #8a6a3a; }
+
+/* komponen di file ini */
+html.dark .bg-app {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 70% 55% at 0% 0%, rgba(247, 194, 0, 0.09), transparent),
+    radial-gradient(ellipse 60% 50% at 100% 0%, rgba(122, 79, 0, 0.28), transparent),
+    radial-gradient(ellipse 80% 45% at 50% 100%, rgba(80, 50, 0, 0.22), transparent);
+  background-attachment: fixed; /* gradasi tetap terlihat saat halaman di-scroll */
+}
+html.dark .surface-card,
+html.dark .glass-card,
+html.dark .sidebar-light,
+html.dark .sidebar-brand-header { background: var(--surface); border-color: var(--border); color: var(--foreground); }
+html.dark .glass-panel { background: rgb(28 22 16 / 0.92); border-color: var(--border); }
+html.dark .input-field,
+html.dark .input-future,
+html.dark .select-box > select { background: #231c15; border-color: var(--border); color: var(--foreground); }
+html.dark .input-field\:\:placeholder,
+html.dark .input-future\:\:placeholder { color: #8c7d6b; }
+html.dark .input-field\:focus,
+html.dark .input-future\:focus { border-color: #c99a4a; box-shadow: 0 0 0 3px rgba(201, 154, 74, 0.18); }
+html.dark .select-box > select:hover { border-color: #6b5539; background: #2b231a; }
+html.dark .btn-secondary { background: var(--surface); border-color: var(--border); color: #d6ccbf; }
+html.dark .btn-secondary:hover { background: #2b231a; border-color: #4d4033; color: var(--foreground); }
+/* panel logo tetap krem: logo garis cokelat harus tetap terlihat */
+html.dark .brand-logo-panel { background: #f5ecd9; border-color: rgba(247, 194, 0, 0.35); }
+html.dark ::-webkit-scrollbar-thumb { background: #4d4033; }
+@supports (appearance: base-select) {
+  html.dark .select-box > select::picker(select) { background: var(--surface); border-color: var(--border); }
+  html.dark .select-box option { color: var(--foreground); }
+  html.dark .select-box option:focus-visible,
+  html.dark .select-box option:checked { background: var(--brand-light); }
+}
+
 @media print {
   body:has(.print-area) * { visibility: hidden; }
   body:has(.print-area) .print-area,

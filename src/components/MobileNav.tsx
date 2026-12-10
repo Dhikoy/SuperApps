@@ -120,7 +120,7 @@ export function MobileNav({ user }: { user: { role: Role } }) {
   const slots = tabs.length + 2; // + Notifikasi & Menu
 
   return (
-    <nav className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-md rounded-[1.75rem] border border-white/70 bg-white/85 shadow-[0_10px_30px_-6px_rgba(80,50,0,0.25),0_2px_8px_rgba(15,23,42,0.06)] ring-1 ring-[#503200]/5 backdrop-blur-xl lg:hidden">
+    <nav className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-md rounded-[1.75rem] floating-bar border border-white/70 bg-white/85 shadow-[0_10px_30px_-6px_rgba(80,50,0,0.25),0_2px_8px_rgba(15,23,42,0.06)] ring-1 ring-[#503200]/5 backdrop-blur-xl lg:hidden">
       <div className="relative flex items-stretch justify-around p-1.5">
         <span
           aria-hidden

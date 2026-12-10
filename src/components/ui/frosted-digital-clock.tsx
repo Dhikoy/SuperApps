@@ -432,7 +432,7 @@ export function FrostedDigitalClock({
   const digitH = H * (bare ? 0.62 : 0.46); // tanpa bingkai, angka boleh lebih besar
   const secH = digitH * 0.42;
   const digitGap = digitH * 0.1;
-  const color = css(digit);
+  const color = digitColor === "currentColor" ? "currentColor" : css(digit);
   const ghost = bare ? "transparent" : alpha(digit, glow ? 0.06 : 0.035);
   const print = faceIsLight ? mix(face, BLACK, 0.5) : mix(face, WHITE, 0.55);
 
