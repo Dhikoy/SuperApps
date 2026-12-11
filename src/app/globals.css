@@ -646,6 +646,18 @@ html.dark {
   --color-slate-800: #e6ded3;
   --color-slate-900: #f2ece4;
   --color-slate-950: #faf6f0;
+  /* beberapa halaman memakai gray, bukan slate (tabel presensi, jadwal, pemilih periode) */
+  --color-gray-50: var(--color-slate-50);
+  --color-gray-100: var(--color-slate-100);
+  --color-gray-200: var(--color-slate-200);
+  --color-gray-300: var(--color-slate-300);
+  --color-gray-400: var(--color-slate-400);
+  --color-gray-500: var(--color-slate-500);
+  --color-gray-600: var(--color-slate-600);
+  --color-gray-700: var(--color-slate-700);
+  --color-gray-800: var(--color-slate-800);
+  --color-gray-900: var(--color-slate-900);
+  --color-gray-950: var(--color-slate-950);
 
   /* tint status (merah/kuning/hijau/…): terang ↔ gelap */
   --color-red-50: oklch(25.8% 0.092 26.042);

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
-import { AttendanceEditModal, WAITING_LABEL } from "@/components/AttendanceVerification";
+import { AttendanceEditModal, formatDate, formatTime, WAITING_LABEL } from "@/components/AttendanceVerification";
 import { SelfieViewer } from "@/components/SelfieViewer";
 import { isAttendanceVerifier } from "@/lib/attendance-verification";
 import type { Role } from "@/lib/roles";
@@ -14,6 +14,8 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/ui/DataTableControls";
+
+type AttendanceValues = { clockInTime: string | null; clockOutTime: string | null; status: string | null };
 
 type Correction = {
   id: string;
@@ -30,13 +32,53 @@ type Correction = {
   createdAt: string;
   user: { nik: string; name: string; company: string | null; userId: string };
   attendance: { clockInTime: string | null; clockOutTime: string | null; status: string } | null;
+  /** Nilai presensi saat koreksi disetujui; null bila belum/tidak disetujui */
+  change: { before: AttendanceValues; after: AttendanceValues } | null;
+  /** Diedit langsung HRD / Super Admin di Laporan Presensi */
+  directEdit: boolean;
 };
+
+const FIELDS = [
+  ["Masuk", "clockInTime"],
+  ["Pulang", "clockOutTime"],
+  ["Status", "status"],
+] as const;
+
+/** Nilai sebelum dan sesudah; yang belum disetujui memakai presensi saat ini + yang diminta. */
+function beforeAfter(row: Correction): { before: AttendanceValues; after: AttendanceValues } {
+  if (row.change) return row.change;
+  const before = row.attendance ?? { clockInTime: null, clockOutTime: null, status: null };
+  return {
+    before,
+    after: {
+      clockInTime: row.requestedClockIn ?? before.clockInTime,
+      clockOutTime: row.requestedClockOut ?? before.clockOutTime,
+      status: row.requestedStatus ?? (row.approvalStatus === "PENDING" ? "Otomatis" : before.status),
+    },
+  };
+}
+
+function ChangeList({ before, after }: { before: AttendanceValues; after: AttendanceValues }) {
+  return FIELDS.map(([label, key]) => (
+    <div key={key} className="flex gap-2">
+      <span className="w-12 text-slate-500">{label}</span>
+      {before[key] === after[key] ? (
+        <span className="text-slate-500">{after[key] ?? "—"}</span>
+      ) : (
+        <span>
+          <span className="text-slate-500">{before[key] ?? "—"} → </span>
+          <strong className="font-semibold text-slate-900">{after[key] ?? "—"}</strong>
+        </span>
+      )}
+    </div>
+  ));
+}
 
 export default function KoreksiAbsensiPage() {
   const { showToast } = useToast();
   const [items, setItems] = useState<Correction[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterStatus, setFilterStatus] = useState("PENDING");
+  const [filterStatus, setFilterStatus] = useState("");
   const [role, setRole] = useState<Role | null>(null);
   const [approving, setApproving] = useState<Correction | null>(null);
 
@@ -70,12 +112,14 @@ export default function KoreksiAbsensiPage() {
         row.user.name.toLowerCase().includes(q) ||
         row.user.nik.toLowerCase().includes(q) ||
         (row.user.company ?? "").toLowerCase().includes(q) ||
-        row.reason.toLowerCase().includes(q)
+        row.reason.toLowerCase().includes(q) ||
+        (row.reviewerName ?? "").toLowerCase().includes(q)
       );
     },
     []
   );
 
+  const pendingCount = items.filter((c) => c.approvalStatus === "PENDING").length;
   const table = useDataTable(items, filterFn, 10);
 
   async function reject(id: string) {
@@ -96,19 +140,15 @@ export default function KoreksiAbsensiPage() {
     <div className="space-y-6 p-6 sm:p-8 max-w-6xl">
       <PageHeader
         title="Koreksi Absensi"
-        subtitle="Koreksi presensi (web & Telegram) berlaku setelah disetujui HRD atau Super Admin"
-        badge={
-          filterStatus === "PENDING"
-            ? `${items.length} pending`
-            : `${items.length} data`
-        }
+        subtitle="Pengajuan karyawan dan hasil edit HRD / Super Admin dari Laporan Presensi, lengkap dengan perubahannya"
+        badge={`${pendingCount} pending · ${items.length} data`}
       />
 
       <DataTableShell>
         <DataTableToolbar
           search={table.search}
           onSearchChange={table.setSearch}
-          searchPlaceholder="Cari nama, NIK, alasan..."
+          searchPlaceholder="Cari nama, NIK, alasan, pengedit..."
           pageSize={table.pageSize}
           onPageSizeChange={table.setPageSize}
           filters={
@@ -120,10 +160,10 @@ export default function KoreksiAbsensiPage() {
               }}
               className="rounded border border-slate-300 px-2 py-1 text-slate-700"
             >
+              <option value="">Semua</option>
               <option value="PENDING">Pending</option>
               <option value="APPROVED">Disetujui</option>
               <option value="REJECTED">Ditolak</option>
-              <option value="">Semua</option>
             </select>
           }
         />
@@ -134,23 +174,22 @@ export default function KoreksiAbsensiPage() {
               <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
                 <th className="px-4 py-2.5 font-semibold">Karyawan</th>
                 <th className="px-4 py-2.5 font-semibold">Tanggal</th>
-                <th className="px-4 py-2.5 font-semibold">Sebelum</th>
-                <th className="px-4 py-2.5 font-semibold">Diminta</th>
+                <th className="px-4 py-2.5 font-semibold">Perubahan</th>
                 <th className="px-4 py-2.5 font-semibold">Alasan</th>
-                <th className="px-4 py-2.5 font-semibold">Status</th>
+                <th className="px-4 py-2.5 font-semibold min-w-[200px]">Status</th>
                 <th className="px-4 py-2.5 font-semibold w-28"></th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                     Memuat...
                   </td>
                 </tr>
               ) : table.pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                     Tidak ada data
                   </td>
                 </tr>
@@ -164,21 +203,16 @@ export default function KoreksiAbsensiPage() {
                       </p>
                     </td>
                     <td className="px-4 py-2.5 border-t border-slate-100 whitespace-nowrap">
-                      {new Date(row.date).toLocaleDateString("id-ID")}
+                      {formatDate(row.date)}
                     </td>
-                    <td className="px-4 py-2.5 border-t border-slate-100 text-xs">
-                      <div>In: {row.attendance?.clockInTime ?? "—"}</div>
-                      <div>Out: {row.attendance?.clockOutTime ?? "—"}</div>
+                    <td className="px-4 py-2.5 border-t border-slate-100 text-xs whitespace-nowrap">
+                      <ChangeList {...beforeAfter(row)} />
                     </td>
-                    <td className="px-4 py-2.5 border-t border-slate-100 text-xs font-medium">
-                      <div>In: {row.requestedClockIn ?? "(tetap)"}</div>
-                      <div>Out: {row.requestedClockOut ?? "(tetap)"}</div>
-                      {row.requestedStatus && <div>Status: {row.requestedStatus}</div>}
-                    </td>
-                    <td className="px-4 py-2.5 border-t border-slate-100 max-w-[220px]">
-                      <p className="line-clamp-3" title={row.reason}>
-                        {row.reason}
+                    <td className="px-4 py-2.5 border-t border-slate-100 min-w-[200px] max-w-[280px]">
+                      <p className="text-xs text-slate-500">
+                        {row.directEdit ? "Edit langsung" : "Pengajuan karyawan"}
                       </p>
+                      <p>{row.reason}</p>
                       {row.evidencePath && (
                         <SelfieViewer src={row.evidencePath} alt="Bukti koreksi presensi" size="sm" label="Lihat bukti" />
                       )}
@@ -192,7 +226,8 @@ export default function KoreksiAbsensiPage() {
                         <StatusBadge status={row.approvalStatus} />
                       )}
                       <div className="mt-1 text-xs text-slate-500">
-                        {row.reviewerName && <p>{row.reviewerName}</p>}
+                        {row.reviewerName && <p>oleh {row.reviewerName}</p>}
+                        {row.reviewedAt && <p>{formatTime(row.reviewedAt)}</p>}
                         {row.reviewNote && <p className="italic">&ldquo;{row.reviewNote}&rdquo;</p>}
                       </div>
                     </td>

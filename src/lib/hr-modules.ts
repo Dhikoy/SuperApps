@@ -154,7 +154,7 @@ export const HR_MODULES: HrModule[] = [
   {
     slug: "koreksi-absensi",
     label: "Koreksi Absensi",
-    description: "Persetujuan koreksi jam masuk/pulang dari web & Telegram",
+    description: "Persetujuan koreksi presensi dan riwayat hasil edit",
     href: "/dashboard/hr/koreksi-absensi",
     permission: "hr:manage",
     status: "active",
