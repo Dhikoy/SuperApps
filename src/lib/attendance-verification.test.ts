@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatAttendanceChange,
   isAttendanceVerifier,
+  parseAttendanceChange,
   parseAttendanceEdit,
   parseClockTime,
   parseCorrectionRequest,
@@ -20,6 +22,24 @@ describe("parseClockTime", () => {
     for (const bad of ["25:99", "24:00", "09:60", "9:5", "0915", "-", ""]) {
       expect(parseClockTime(bad)).toBeNull();
     }
+  });
+});
+
+describe("parseAttendanceChange", () => {
+  it("reads back what formatAttendanceChange wrote", () => {
+    const before = { clockInTime: "09:55", clockOutTime: null, status: "TERLAMBAT" };
+    const after = { clockInTime: "09:00", clockOutTime: "17:00", status: "HADIR" };
+    expect(parseAttendanceChange(formatAttendanceChange(before, after))).toEqual({ before, after });
+    expect(parseAttendanceChange(formatAttendanceChange(null, after))?.before).toEqual({
+      clockInTime: null,
+      clockOutTime: null,
+      status: null,
+    });
+  });
+
+  it("ignores other audit text", () => {
+    expect(parseAttendanceChange("ada cctv")).toBeNull();
+    expect(parseAttendanceChange(null)).toBeNull();
   });
 });
 

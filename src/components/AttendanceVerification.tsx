@@ -34,11 +34,11 @@ type Attendance = {
 const CORRECTIONS_API = "/api/hr/attendance-corrections";
 const inputClass = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
-function formatTime(value: string | Date | null) {
+export function formatTime(value: string | Date | null) {
   return value ? new Date(value).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) : "";
 }
 
-function formatDate(value: string | Date) {
+export function formatDate(value: string | Date) {
   return new Date(value).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" });
 }
 

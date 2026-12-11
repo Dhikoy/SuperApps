@@ -38,6 +38,31 @@ export function parseCorrectionRequest(
   return { data: { requestedClockIn, reason } };
 }
 
+type AttendanceValues = { clockInTime: string | null; clockOutTime: string | null; status: string | null };
+
+/** Isi audit log saat koreksi disetujui; dibaca lagi oleh parseAttendanceChange. */
+export function formatAttendanceChange(before: AttendanceValues | null, after: AttendanceValues) {
+  const change = (a: string | null | undefined, b: string | null) => `${a ?? "-"} → ${b ?? "-"}`;
+  return (
+    `In ${change(before?.clockInTime, after.clockInTime)}; ` +
+    `Out ${change(before?.clockOutTime, after.clockOutTime)}; ` +
+    `Status ${change(before?.status, after.status)}`
+  );
+}
+
+/** null bila teksnya bukan buatan formatAttendanceChange. */
+export function parseAttendanceChange(details: string | null) {
+  const m = details?.match(/^In (\S+) → (\S+); Out (\S+) → (\S+); Status (\S+) → (\S+)$/);
+  if (!m) return null;
+  const [inBefore, inAfter, outBefore, outAfter, statusBefore, statusAfter] = m
+    .slice(1)
+    .map((v) => (v === "-" ? null : v));
+  return {
+    before: { clockInTime: inBefore, clockOutTime: outBefore, status: statusBefore },
+    after: { clockInTime: inAfter, clockOutTime: outAfter, status: statusAfter },
+  };
+}
+
 export function parseAttendanceEdit(
   body: { clockIn?: unknown; clockOut?: unknown; status?: unknown; note?: unknown },
   current: { clockInTime: string | null; clockOutTime: string | null; status: string }

@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@/lib/roles";
 import { resolveAttendanceStatus, DEFAULT_CLOCK_IN } from "@/lib/attendance-time";
@@ -7,7 +8,9 @@ import { sendTelegramMessage } from "@/lib/telegram/client";
 import { notifyCorrectionSubmitted } from "@/lib/telegram/notify";
 import { writeAuditLog } from "@/lib/audit-log";
 import {
+  formatAttendanceChange,
   isAttendanceVerifier,
+  parseAttendanceChange,
   parseAttendanceEdit,
   parseCorrectionRequest,
 } from "@/lib/attendance-verification";
@@ -140,23 +143,43 @@ export async function requestAttendanceCorrection(
 const VALID_STATUS = new Set(["PENDING", "APPROVED", "REJECTED"]);
 
 export async function listAttendanceCorrections(status?: string) {
-  const statusFilter =
-    status && VALID_STATUS.has(status)
-      ? (status as "PENDING" | "APPROVED" | "REJECTED")
-      : undefined;
-
-  const items = await prisma.attendanceCorrection.findMany({
-    where: statusFilter ? { approvalStatus: statusFilter } : undefined,
-    include: {
-      user: { select: { nik: true, name: true, company: true, userId: true } },
-      attendance: {
-        select: { clockInTime: true, clockOutTime: true, status: true },
+  const list = (approvalStatus: Prisma.AttendanceCorrectionWhereInput["approvalStatus"]) =>
+    prisma.attendanceCorrection.findMany({
+      where: { approvalStatus },
+      include: {
+        user: { select: { nik: true, name: true, company: true, userId: true } },
+        attendance: {
+          select: { clockInTime: true, clockOutTime: true, status: true },
+        },
       },
+      orderBy: { createdAt: "desc" },
+      // shortcut: hanya 300 terbaru per daftar, tambah paginasi server bila riwayat lebih panjang
+      take: 300,
+    });
+  // Tanpa filter: yang menunggu di atas, lalu riwayat terbaru
+  const items =
+    status && VALID_STATUS.has(status)
+      ? await list(status as "PENDING" | "APPROVED" | "REJECTED")
+      : (await Promise.all([list("PENDING"), list({ not: "PENDING" })])).flat();
+
+  const logs = await prisma.auditLog.findMany({
+    where: {
+      entity: "AttendanceCorrection",
+      action: { in: ["CREATE", "APPROVE"] },
+      entityId: { in: items.map((c) => c.id) },
     },
-    orderBy: [{ approvalStatus: "asc" }, { createdAt: "desc" }],
-    take: 100,
+    select: { entityId: true, action: true, details: true },
   });
-  return withReviewerName(items);
+  const created = new Set(logs.filter((l) => l.action === "CREATE").map((l) => l.entityId));
+  const changes = new Map(
+    logs.filter((l) => l.action === "APPROVE").map((l) => [l.entityId, parseAttendanceChange(l.details)])
+  );
+  return (await withReviewerName(items)).map((c) => ({
+    ...c,
+    change: changes.get(c.id) ?? null,
+    // Pengajuan web selalu berfoto, pengajuan Telegram tidak menulis audit CREATE
+    directEdit: !c.evidencePath && created.has(c.id),
+  }));
 }
 
 export async function reviewAttendanceCorrection(
@@ -281,11 +304,9 @@ export async function reviewAttendanceCorrection(
   });
   if (!applied) return alreadyProcessed;
 
-  const change = (before: string | null | undefined, after: string | null) =>
-    `${before ?? "-"} → ${after ?? "-"}`;
   await audit(
     "APPROVE",
-    `In ${change(att?.clockInTime, newIn)}; Out ${change(att?.clockOutTime, newOut)}; Status ${change(att?.status, status)}`
+    formatAttendanceChange(att, { clockInTime: newIn, clockOutTime: newOut, status })
   );
 
   const u = await prisma.user.findUnique({

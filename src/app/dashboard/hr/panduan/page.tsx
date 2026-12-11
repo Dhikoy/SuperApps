@@ -210,7 +210,7 @@ export default function PanduanHrPage() {
           <li>Filter Pending untuk permintaan dari web atau Telegram.</li>
           <li>Cocokkan tanggal, jam yang diminta, alasan, dan foto bukti.</li>
           <li>Setujui (jam dan status masih bisa diubah) atau tolak. Jam absen berubah setelah disetujui HRD atau Super Admin.</li>
-          <li>Untuk memperbaiki presensi langsung, klik Edit di Laporan Presensi → Detail Presensi. Perubahan langsung berlaku.</li>
+          <li>Untuk memperbaiki presensi langsung, klik Edit di Laporan Presensi → Detail Presensi. Perubahan langsung berlaku dan tercatat di Koreksi Absensi.</li>
         </ol>
       </Section>
 
