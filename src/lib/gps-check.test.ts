@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkGpsFix, checkTelegramLocation } from "@/lib/gps-check";
+import { checkGpsFix, checkTelegramLocation, gpsErrorMessage } from "@/lib/gps-check";
 
 const ok = { latitude: -6.2296, longitude: 106.8038, accuracy: 25 };
 
@@ -44,5 +44,12 @@ describe("checkTelegramLocation", () => {
     expect(checkTelegramLocation({ ...msg, location: { ...msg.location, horizontal_accuracy: 500 } }, now)).toMatch(
       /kurang akurat/
     );
+  });
+});
+
+describe("gpsErrorMessage", () => {
+  it("tells denied access apart from a missing GPS fix", () => {
+    expect(gpsErrorMessage(1)).toContain("ditolak");
+    for (const code of [2, 3]) expect(gpsErrorMessage(code)).toContain("belum didapat");
   });
 });
