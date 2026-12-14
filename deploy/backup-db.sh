@@ -26,7 +26,8 @@ fi
 
 if command -v sqlite3 >/dev/null 2>&1; then
   # .backup = snapshot konsisten meski DB sedang dipakai aplikasi
-  sqlite3 "$DB_FILE" ".backup '$DEST'"
+  # .timeout: tunggu hingga 60 dtk bila aplikasi/cron lain sedang menulis (dulu langsung gagal "database is locked")
+  sqlite3 -cmd ".timeout 60000" "$DB_FILE" ".backup '$DEST'"
 else
   echo "WARN: sqlite3 tidak ada — pakai cp (kurang aman saat DB aktif)"
   cp "$DB_FILE" "$DEST"
