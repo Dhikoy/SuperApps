@@ -73,6 +73,7 @@ const STAT_ACCENTS = {
   green: { gradient: "from-emerald-500 to-teal-500", bar: "bg-emerald-500" },
   red: { gradient: "from-red-500 to-rose-500", bar: "bg-red-500" },
   purple: { gradient: "from-violet-500 to-purple-600", bar: "bg-violet-500" },
+  gold: { gradient: "from-[#f7c200] to-[#b07800]", bar: "bg-[#f7c200]" },
 };
 
 const STAT_ICONS: Record<string, string> = {
@@ -81,6 +82,7 @@ const STAT_ICONS: Record<string, string> = {
   green: "✓",
   red: "⏰",
   purple: "📋",
+  gold: "⏳",
 };
 
 export function StatCard({

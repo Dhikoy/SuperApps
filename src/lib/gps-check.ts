@@ -3,6 +3,21 @@ export const MAX_GPS_ACCURACY_M = 100;
 /** Lokasi Telegram lebih tua dari ini dianggap basi. */
 export const MAX_TELEGRAM_LOCATION_AGE_S = 120;
 
+/** Pesan untuk kode GeolocationPositionError (1 ditolak, 2 tidak tersedia, 3 waktu habis). */
+export function gpsErrorMessage(code: number) {
+  if (code === 1) {
+    return (
+      "Akses lokasi ditolak untuk aplikasi ini. Buka ikon gembok / pengaturan situs di browser → Lokasi → Izinkan. " +
+      "Di iPhone cek juga Pengaturan → Privasi & Keamanan → Layanan Lokasi → Safari / Chrome → Saat Digunakan, " +
+      "lalu tekan Coba lagi."
+    );
+  }
+  return (
+    "Lokasi belum didapat. Pastikan Lokasi / GPS di HP menyala (mode akurasi tinggi), " +
+    "tunggu sebentar di dekat jendela, lalu tekan Coba lagi."
+  );
+}
+
 /** Periksa titik GPS dari HP. Mengembalikan pesan untuk karyawan, atau null bila lolos. */
 export function checkGpsFix(fix: { latitude: unknown; longitude: unknown; accuracy: unknown }): string | null {
   const { latitude: lat, longitude: lng, accuracy } = fix;

@@ -7,6 +7,8 @@ import { filterModulesForRole } from "@/lib/module-access";
 import { hasAnyPermission, hasPermission, canManageHrSettings } from "@/lib/roles";
 import { safePendingLeaveCount } from "@/lib/safe-db";
 import { getJakartaTodayStart } from "@/lib/timezone";
+import { buildDailyAttendanceReport } from "@/lib/daily-attendance-report";
+import { KehadiranHariIni } from "./KehadiranHariIni";
 
 export default async function HrDashboardPage() {
   const session = await getSession();
@@ -16,18 +18,20 @@ export default async function HrDashboardPage() {
   const canManageHr = hasPermission(role, "hr:manage");
   const canViewUsers = hasPermission(role, "users:view");
   const canViewAttendance = hasAnyPermission(role, ["attendance:view", "attendance:manage"]);
+  // Daftar nama per status hanya untuk yang boleh melihat presensi semua karyawan (sama seperti Presensi Harian).
+  const canSeeAllAttendance = hasPermission(role, "attendance:manage");
   const canApproveLeave = hasAnyPermission(role, ["leave:approve_atasan", "leave:approve_hrd"]);
 
   // Tanggal presensi disimpan per 00:00 WIB; jam server bisa UTC.
   const today = getJakartaTodayStart();
 
-  const [userCount, openRecruitment, activeContracts, pendingExit, todayAttendance, pendingLeave, noPushUsers] =
+  const [userCount, openRecruitment, activeContracts, pendingExit, todayAttendance, pendingLeave, noPushUsers, todayReport] =
     await Promise.all([
       canViewUsers ? prisma.user.count({ where: { role: { not: "SUPER_ADMIN" } } }) : 0,
       canManageHr ? prisma.recruitment.count({ where: { status: { in: ["OPEN", "INTERVIEW", "OFFER"] } } }) : 0,
       canManageHr ? prisma.employmentContract.count({ where: { status: "ACTIVE" } }) : 0,
       canManageHr ? prisma.exitRequest.count({ where: { status: { in: ["PENDING", "APPROVED", "CLEARANCE"] } } }) : 0,
-      canViewAttendance ? prisma.attendance.count({ where: { date: today } }) : 0,
+      canViewAttendance && !canSeeAllAttendance ? prisma.attendance.count({ where: { date: today } }) : 0,
       canApproveLeave ? safePendingLeaveCount() : Promise.resolve(0),
       canViewUsers
         ? prisma.user.findMany({
@@ -36,6 +40,7 @@ export default async function HrDashboardPage() {
             orderBy: { name: "asc" },
           })
         : [],
+      canSeeAllAttendance ? buildDailyAttendanceReport(today) : null,
     ]);
 
   const canHrSettings = canManageHrSettings(role);
@@ -44,7 +49,7 @@ export default async function HrDashboardPage() {
 
   const statCards = [
     canViewUsers && { title: "Total Karyawan", value: userCount, accent: "blue" as const, href: "/dashboard/karyawan" },
-    canViewAttendance && { title: "Hadir Hari Ini", value: todayAttendance, accent: "green" as const, href: "/dashboard/presensi/harian" },
+    canViewAttendance && !todayReport && { title: "Hadir Hari Ini", value: todayAttendance, accent: "green" as const, href: "/dashboard/presensi/harian" },
     canManageHr && { title: "Rekrutmen Aktif", value: openRecruitment, accent: "orange" as const, href: "/dashboard/hr/rekrutmen" },
     canManageHr && { title: "Exit Pending", value: pendingExit, accent: "red" as const, href: "/dashboard/hr/exit" },
   ].filter(Boolean) as { title: string; value: number; accent: "blue" | "green" | "orange" | "red"; href: string }[];
@@ -57,8 +62,18 @@ export default async function HrDashboardPage() {
         badge={`${visibleModules.length} modul`}
       />
 
-      {statCards.length > 0 && (
-        <div className={`grid grid-cols-2 gap-4 ${statCards.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-2"}`}>
+      {todayReport ? (
+        <KehadiranHariIni
+          dateLabel={today.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Jakarta" })}
+          rows={todayReport.rows.map(({ nik, name, company, status, leaveType, clockInTime }) => ({
+            nik,
+            name,
+            company,
+            status,
+            leaveType,
+            clockInTime,
+          }))}
+        >
           {statCards.map((card) => (
             <Link
               key={card.title}
@@ -68,7 +83,21 @@ export default async function HrDashboardPage() {
               <StatCard title={card.title} value={card.value} accent={card.accent} />
             </Link>
           ))}
-        </div>
+        </KehadiranHariIni>
+      ) : (
+        statCards.length > 0 && (
+          <div className={`grid grid-cols-2 gap-4 ${statCards.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-2"}`}>
+            {statCards.map((card) => (
+            <Link
+              key={card.title}
+              href={card.href}
+              className="rounded-2xl transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#503200]/40"
+            >
+              <StatCard title={card.title} value={card.value} accent={card.accent} />
+            </Link>
+          ))}
+          </div>
+        )
       )}
 
       {canViewUsers && (

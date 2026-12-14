@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { SelfieCapture } from "@/components/SelfieCapture";
 import { LiveClock, jakartaHHMM } from "@/components/LiveClock";
 import { FrostedDigitalClock } from "@/components/ui/frosted-digital-clock";
-import { MAX_GPS_ACCURACY_M } from "@/lib/gps-check";
+import { MAX_GPS_ACCURACY_M, gpsErrorMessage } from "@/lib/gps-check";
 
 type Schedule = {
   id: string;
@@ -70,20 +70,45 @@ export default function ClockInPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ kind: "in" | "out"; time: string; status?: string } | null>(null);
 
+  const watchId = useRef<number | null>(null);
+
   const requestLocation = useCallback(() => {
     if (!navigator.geolocation) {
-      setTimeout(() => setGpsError("HP ini tidak mendukung GPS."), 0);
+      setTimeout(() => setGpsError("Browser ini tidak mendukung lokasi. Buka lewat Chrome atau Safari."), 0);
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsError("");
-        setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
+    if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
+    let gotFix = false;
+    const onFix = (pos: GeolocationPosition) => {
+      gotFix = true;
+      setGpsError("");
+      setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
+    };
+    // Tanpa timeout: GPS di dalam gedung bisa butuh lebih dari 15 detik; titiknya terus diperbarui selama halaman terbuka
+    watchId.current = navigator.geolocation.watchPosition(
+      onFix,
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED || !gotFix) setGpsError(gpsErrorMessage(err.code));
       },
-      () => setGpsError("Lokasi belum diizinkan. Aktifkan GPS dan izinkan akses lokasi untuk aplikasi ini."),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 } // selalu lokasi baru, bukan cache
+      { enableHighAccuracy: true, maximumAge: 0 }
     );
+    // Sambil menunggu GPS, pakai lokasi dari Wi-Fi / seluler agar langkah lokasi tidak tertahan
+    setTimeout(() => {
+      if (gotFix) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => !gotFix && onFix(pos),
+        () => {},
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 20000 }
+      );
+    }, 8000);
   }, []);
+
+  useEffect(
+    () => () => {
+      if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
+    },
+    []
+  );
 
   useEffect(() => {
     fetch("/api/me/presensi-config")
@@ -290,8 +315,8 @@ export default function ClockInPage() {
           <ol className="divide-y divide-slate-100">
             <Step n={1} title="Lokasi" done={locationOk}>
               {gpsError ? (
-                <Notice tone="amber" action={{ label: "Izinkan lokasi", onClick: requestLocation }}>
-                  GPS belum diizinkan. Nyalakan GPS lalu izinkan akses lokasi.
+                <Notice tone="amber" action={{ label: "Coba lagi", onClick: requestLocation }}>
+                  {gpsError}
                 </Notice>
               ) : !location ? (
                 <p className="flex items-center gap-2 text-sm text-slate-500">
