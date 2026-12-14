@@ -6,8 +6,8 @@ import { filterModulesForRole } from "@/lib/module-access";
 import { hasPermission } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { FINANCE_FLOW_LABEL } from "@/lib/finance-workflow";
-import { formatRupiah } from "@/lib/payroll-policy";
 import { profitLoss, todayJakarta } from "@/lib/accounting/reports";
+import { LabaRugiChart } from "./LabaRugiChart";
 
 export default async function KeuanganPage() {
   const session = await getSession();
@@ -68,26 +68,7 @@ export default async function KeuanganPage() {
               Lihat detail →
             </Link>
           </div>
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-            <div>
-              <p className="text-slate-500">Pendapatan</p>
-              <p className="text-lg font-bold text-emerald-600">
-                {formatRupiah(pl.summary.pendapatanUsaha + pl.summary.pendapatanLuar)}
-              </p>
-            </div>
-            <div>
-              <p className="text-slate-500">Beban</p>
-              <p className="text-lg font-bold text-red-600">
-                {formatRupiah(pl.summary.hpp + pl.summary.bebanOperasional + pl.summary.bebanLain)}
-              </p>
-            </div>
-            <div>
-              <p className="text-slate-500">Laba (Rugi) Bersih</p>
-              <p className={`text-lg font-bold ${pl.summary.labaBersih < 0 ? "text-red-600" : "text-slate-900"}`}>
-                {formatRupiah(pl.summary.labaBersih)}
-              </p>
-            </div>
-          </div>
+          <LabaRugiChart summary={pl.summary} />
         </Card>
       )}
 

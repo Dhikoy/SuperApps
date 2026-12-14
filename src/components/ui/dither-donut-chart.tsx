@@ -128,7 +128,9 @@ export function DitherDonutChart({
       ctx.setTransform(canvas.width / 200, 0, 0, canvas.height / 200, 0, 0);
       ctx.clearRect(0, 0, 200, 200);
 
-      const segs = segRef.current;
+      // Semua nol: tampilkan cincin abu-abu tipis supaya kartu tidak kosong.
+      const empty = segRef.current.every((s) => !s.value);
+      const segs = empty ? [{ key: "", label: "", color: "#94a3b8", value: 1 }] : segRef.current;
       const hover = hoverRef.current;
       const angles = segmentAngles(segs.map((s) => s.value));
 
@@ -149,7 +151,7 @@ export function DitherDonutChart({
         ctx.beginPath();
         drawRoundedWedge(ctx, 100, 100, R_IN, R_OUT, aStart, aEnd, 6);
         ctx.clip();
-        ctx.globalAlpha = isHovered ? 1 : hover ? 0.22 : 0.8;
+        ctx.globalAlpha = empty ? 0.3 : isHovered ? 1 : hover ? 0.22 : 0.8;
         ctx.fillStyle = seg.color;
 
         for (let x = 14; x <= 186; x += CELL) {
