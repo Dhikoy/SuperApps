@@ -96,7 +96,7 @@ export function TopBar({ user }: { user: { name: string; role: Role } }) {
   });
 
   return (
-    <header className="sticky top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-40 mx-3 mt-[calc(0.75rem+env(safe-area-inset-top,0px))] rounded-[1.75rem] floating-bar border border-white/70 bg-white/85 px-2.5 shadow-[0_10px_30px_-10px_rgba(80,50,0,0.25)] ring-1 ring-[#503200]/5 backdrop-blur-xl sm:px-4 lg:px-5">
+    <header className="sticky top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-40 mx-3 mt-[calc(0.75rem+env(safe-area-inset-top,0px))] rounded-[1.75rem] floating-bar border px-2.5 sm:px-4 lg:px-5">
       <div className="flex h-14 sm:h-16 items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
