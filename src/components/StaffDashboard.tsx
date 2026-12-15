@@ -5,6 +5,7 @@ import { AttendanceCalendars } from "@/components/AttendanceMonthCalendar";
 import { ROLE_LABELS, hasPermission, canManageMomNotes, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/auth";
 import { MomDashboardList } from "@/components/MomDashboardList";
+import { ProfileCard } from "@/components/ProfileCard";
 import { TodayAttendanceHero } from "@/components/TodayAttendanceHero";
 
 function SectionCard({
@@ -25,16 +26,6 @@ function SectionCard({
         </h2>
       </div>
       <div className="p-4">{children}</div>
-    </div>
-  );
-}
-
-function ProfileRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex gap-2 text-sm py-0.5">
-      <span className="w-16 shrink-0 text-slate-500">{label}</span>
-      <span className="text-slate-400">:</span>
-      <span className="text-slate-800 font-medium">{value}</span>
     </div>
   );
 }
@@ -126,22 +117,7 @@ export async function StaffDashboard({ session }: { session: SessionUser }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-4 space-y-4">
-          <SectionCard title="Profil Saya">
-            <div className="flex gap-4">
-              <div className="shrink-0">
-                <div className="h-16 w-16 rounded-full bg-[#503200] flex items-center justify-center text-xl font-bold text-white">
-                  {initials || "?"}
-                </div>
-              </div>
-              <div className="flex-1 min-w-0 space-y-0.5">
-                <ProfileRow label="NIK" value={data.profile.nik} />
-                <ProfileRow label="Nama" value={data.profile.name} />
-                <ProfileRow label="Divisi" value={data.profile.department ?? "-"} />
-                <ProfileRow label="Jabatan" value={data.profile.jobTitle ?? "-"} />
-                <ProfileRow label="Status" value={data.profile.status} />
-              </div>
-            </div>
-          </SectionCard>
+          <ProfileCard profile={data.profile} initials={initials} lateThisMonth={data.lateThisMonth} />
 
           <SectionCard title="Pelanggaran">
             {data.violations.length === 0 ? (
