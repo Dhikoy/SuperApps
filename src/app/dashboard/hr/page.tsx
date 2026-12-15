@@ -6,9 +6,11 @@ import { HR_MODULES } from "@/lib/hr-modules";
 import { filterModulesForRole } from "@/lib/module-access";
 import { hasAnyPermission, hasPermission, canManageHrSettings } from "@/lib/roles";
 import { safePendingLeaveCount } from "@/lib/safe-db";
-import { getJakartaTodayStart } from "@/lib/timezone";
+import { getJakartaTodayEnd, getJakartaTodayStart } from "@/lib/timezone";
 import { buildDailyAttendanceReport } from "@/lib/daily-attendance-report";
+import { toRecapDays } from "@/lib/attendance-recap";
 import { KehadiranHariIni } from "./KehadiranHariIni";
+import { RekapKehadiran } from "./RekapKehadiran";
 
 export default async function HrDashboardPage() {
   const session = await getSession();
@@ -25,7 +27,7 @@ export default async function HrDashboardPage() {
   // Tanggal presensi disimpan per 00:00 WIB; jam server bisa UTC.
   const today = getJakartaTodayStart();
 
-  const [userCount, openRecruitment, activeContracts, pendingExit, todayAttendance, pendingLeave, noPushUsers, todayReport] =
+  const [userCount, openRecruitment, activeContracts, pendingExit, todayAttendance, pendingLeave, noPushUsers, todayReport, recapGroups] =
     await Promise.all([
       canViewUsers ? prisma.user.count({ where: { role: { not: "SUPER_ADMIN" } } }) : 0,
       canManageHr ? prisma.recruitment.count({ where: { status: { in: ["OPEN", "INTERVIEW", "OFFER"] } } }) : 0,
@@ -41,6 +43,15 @@ export default async function HrDashboardPage() {
           })
         : [],
       canSeeAllAttendance ? buildDailyAttendanceReport(today) : null,
+      // Izin yang disetujui sudah punya baris di tanggal mendatang; rekap hanya sampai hari ini.
+      // shortcut: seluruh riwayat dikirim sekali (±250 hari kerja/tahun), pindah ke API per tahun bila sudah >5 tahun.
+      canSeeAllAttendance
+        ? prisma.attendance.groupBy({
+            by: ["date", "status"],
+            where: { date: { lte: getJakartaTodayEnd() } },
+            _count: { _all: true },
+          })
+        : null,
     ]);
 
   const canHrSettings = canManageHrSettings(role);
@@ -98,6 +109,12 @@ export default async function HrDashboardPage() {
           ))}
           </div>
         )
+      )}
+
+      {recapGroups && (
+        <RekapKehadiran
+          days={toRecapDays(recapGroups.map((g) => ({ date: g.date, status: g.status, count: g._count._all })))}
+        />
       )}
 
       {canViewUsers && (

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Card, StatCard } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
+import { RECAP_STATUSES } from "@/lib/attendance-recap";
 import { DitherDonutChart } from "@/components/ui/dither-donut-chart";
 
 export type KehadiranRow = {
@@ -15,12 +16,9 @@ export type KehadiranRow = {
   clockInTime: string | null;
 };
 
-// Warna mengikuti badge status presensi; "Belum Absen" memakai emas brand (#f7c200).
+// Warna sama dengan grafik rekap; "Belum Absen" memakai emas brand (#f7c200).
 const STATUSES = [
-  { key: "HADIR", label: "Hadir", color: "#10b981" },
-  { key: "TERLAMBAT", label: "Terlambat", color: "#f97316" },
-  { key: "IZIN", label: "Izin / Cuti", color: "#3b82f6" },
-  { key: "ALPHA", label: "Alpha", color: "#ef4444" },
+  ...RECAP_STATUSES,
   { key: "BELUM_ABSEN", label: "Belum Absen", color: "#f7c200" },
 ];
 
