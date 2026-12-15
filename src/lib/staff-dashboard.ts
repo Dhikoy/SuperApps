@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { formatJobTitle } from "@/lib/user-profile";
+import { formatDateId, formatJobTitle, serializeUserProfile } from "@/lib/user-profile";
 import { getCalendarMonthRange } from "@/lib/period";
 import { iterateJakartaDates } from "@/lib/workdays";
 
@@ -20,6 +20,8 @@ export type StaffProfile = {
   department: string | null;
   jobTitle: string | null;
   status: string;
+  /** Rincian yang muncul saat kartu profil dibuka; null = belum diisi. Rekening sengaja tidak ikut. */
+  details: { label: string; value: string | null }[];
 };
 
 export type LeaveYearSummary = {
@@ -148,6 +150,12 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
         nik: true,
         name: true,
         jobTitle: true,
+        company: true,
+        joinDate: true,
+        birthDate: true,
+        phone: true,
+        homeAddress: true,
+        supervisor: { select: { name: true } },
         department: { select: { name: true } },
         contracts: {
           where: { status: "ACTIVE" },
@@ -188,6 +196,8 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
     throw new Error("User not found");
   }
 
+  const personal = serializeUserProfile(user);
+
   const calendars = monthRanges.map(({ year, month }) => ({
     year,
     month,
@@ -215,6 +225,14 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
       department: user.department?.name ?? null,
       jobTitle: formatJobTitle(user.jobTitle),
       status: contractStatusLabel(user.contracts[0]?.type),
+      details: [
+        { label: "Perusahaan", value: user.company },
+        { label: "Atasan", value: user.supervisor?.name ?? null },
+        { label: "Tanggal bergabung", value: personal.joinDate && formatDateId(personal.joinDate) },
+        { label: "Tanggal lahir", value: personal.birthDate && formatDateId(personal.birthDate) },
+        { label: "No. HP", value: personal.phone },
+        { label: "Alamat", value: personal.homeAddress },
+      ],
     },
     violations: dedupeViolations(violations),
     calendars,
