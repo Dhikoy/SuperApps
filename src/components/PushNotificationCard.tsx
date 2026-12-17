@@ -6,7 +6,7 @@ export function PushNotificationCard() {
   const { state, busy, enable, disable } = usePushNotification();
 
   return (
-    <div className="rounded-xl border bg-white p-5 sm:p-6 max-w-xl space-y-3">
+    <div className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6 max-w-xl space-y-3">
       <h2 className="font-semibold text-slate-900">Notifikasi di perangkat ini</h2>
       <p className="text-sm text-slate-500">
         Pemberitahuan langsung ke HP/laptop: pengingat absen, cuti & lembur (pengajuan dan keputusan), pengajuan dana,

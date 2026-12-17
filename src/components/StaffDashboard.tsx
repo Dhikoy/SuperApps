@@ -43,12 +43,6 @@ export async function StaffDashboard({ session }: { session: SessionUser }) {
   });
 
   const firstName = data.profile.name.split(" ")[0];
-  const initials = data.profile.name
-    .split(/\s+/)
-    .filter((w) => /^[A-Za-z]/.test(w))
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join("");
   const currentLeave = data.leaveSummaries[0];
 
   return (
@@ -117,7 +111,7 @@ export async function StaffDashboard({ session }: { session: SessionUser }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-4 space-y-4">
-          <ProfileCard profile={data.profile} initials={initials} lateThisMonth={data.lateThisMonth} />
+          <ProfileCard profile={data.profile} lateThisMonth={data.lateThisMonth} />
 
           <SectionCard title="Pelanggaran">
             {data.violations.length === 0 ? (
