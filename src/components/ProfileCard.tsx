@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import type { StaffProfile } from "@/lib/staff-dashboard";
 
-const ACTION_CLASS =
-  "flex h-12 min-w-0 items-center gap-3 rounded-2xl bg-white/10 px-4 text-sm font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f7c200]";
+const ACTION_BASE =
+  "flex h-12 min-w-0 items-center gap-3 rounded-2xl px-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f7c200]";
+const ACTION_CLASS = `${ACTION_BASE} bg-white/10 font-medium text-white hover:bg-white/15`;
+const ACTION_GOLD = `${ACTION_BASE} bg-[#f7c200] font-semibold text-black hover:bg-[#ffd23d]`;
 
 const ICON = {
   className: "h-4 w-4 shrink-0",
@@ -18,16 +20,29 @@ const ICON = {
   "aria-hidden": true,
 } as const;
 
-/** Kartu profil dashboard: kartu cokelat di atas alas emas yang berpendar. Tampilannya sama di mode terang & gelap. */
+/**
+ * Kartu profil: kartu cokelat di atas alas emas yang berpendar. Tampilannya sama di mode terang & gelap.
+ * "dashboard" = kolom sempit dengan tautan ke halaman Profil; "page" = lebar penuh di halaman Profil.
+ */
 export function ProfileCard({
   profile,
-  initials,
   lateThisMonth,
+  variant = "dashboard",
+  canClock = false,
 }: {
   profile: StaffProfile;
-  initials: string;
   lateThisMonth: number;
+  variant?: "dashboard" | "page";
+  /** Tampilkan tombol Clock In / Clock Out (hanya varian "page"). */
+  canClock?: boolean;
 }) {
+  const page = variant === "page";
+  const initials = profile.name
+    .split(/\s+/)
+    .filter((w) => /^[A-Za-z]/.test(w))
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(false);
   const detailsId = useId();
@@ -68,13 +83,34 @@ export function ProfileCard({
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
-          <Link href="/dashboard/profil" className={ACTION_CLASS}>
-            <svg {...ICON}>
-              <path d="M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z" />
-            </svg>
-            Lihat profil
-          </Link>
+        <div className={`mt-5 grid grid-cols-1 gap-3 ${page ? "sm:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-1"}`}>
+          {!page && (
+            <Link href="/dashboard/profil" className={ACTION_CLASS}>
+              <svg {...ICON}>
+                <path d="M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z" />
+              </svg>
+              Lihat profil
+            </Link>
+          )}
+          {page && canClock && (
+            <>
+              <Link
+                href="/dashboard/presensi/clock-in"
+                className={ACTION_GOLD}
+              >
+                <svg {...ICON}>
+                  <path d="M12 7v5l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z" />
+                </svg>
+                Clock In Sekarang
+              </Link>
+              <Link href="/dashboard/presensi/clock-in" className={ACTION_CLASS}>
+                <svg {...ICON}>
+                  <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" />
+                </svg>
+                Clock Out
+              </Link>
+            </>
+          )}
           <button type="button" onClick={copyNik} title="Salin NIK" className={ACTION_CLASS}>
             <svg {...ICON}>
               <path d={copied ? "M5 13l4 4L19 7" : "M9 9h11v11H9zM5 15H4V4h11v1"} />
@@ -94,7 +130,7 @@ export function ProfileCard({
           }`}
         >
           <div className="overflow-hidden">
-            <dl className="mt-5 grid grid-cols-1 gap-x-6 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-2 lg:grid-cols-1">
+            <dl className={`mt-5 grid grid-cols-1 gap-x-6 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-2 ${page ? "lg:grid-cols-3" : "lg:grid-cols-1"}`}>
               {profile.details.map((d, i) => (
                 <div
                   key={d.label}

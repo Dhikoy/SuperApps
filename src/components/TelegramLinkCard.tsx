@@ -70,14 +70,14 @@ export function TelegramLinkCard() {
 
   if (!state) {
     return (
-      <div className="rounded-xl border bg-white p-5 sm:p-6 max-w-xl text-sm text-slate-500">
+      <div className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6 max-w-xl text-sm text-slate-500">
         Memuat status Telegram...
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border bg-white p-5 sm:p-6 max-w-xl space-y-3">
+    <div className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6 max-w-xl space-y-3">
       <h2 className="font-semibold text-slate-900">Telegram</h2>
       <p className="text-sm text-slate-500">
         Notifikasi lembur/cuti/slip, kode lupa password, reminder absensi, approve di chat, dan clock-in/out via bot.

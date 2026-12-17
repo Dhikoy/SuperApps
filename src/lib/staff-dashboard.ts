@@ -123,6 +123,50 @@ function dedupeViolations(
   return result;
 }
 
+/** Data kartu profil (dipakai di Dashboard dan halaman Profil). */
+export async function buildStaffProfile(nik: string): Promise<StaffProfile> {
+  const user = await prisma.user.findUnique({
+    where: { nik },
+    select: {
+      nik: true,
+      name: true,
+      jobTitle: true,
+      company: true,
+      joinDate: true,
+      birthDate: true,
+      phone: true,
+      homeAddress: true,
+      supervisor: { select: { name: true } },
+      department: { select: { name: true } },
+      contracts: {
+        where: { status: "ACTIVE" },
+        orderBy: { startDate: "desc" },
+        take: 1,
+        select: { type: true },
+      },
+    },
+  });
+  if (!user) {
+    throw new Error("User not found");
+  }
+  const personal = serializeUserProfile(user);
+  return {
+    nik: user.nik,
+    name: user.name,
+    department: user.department?.name ?? null,
+    jobTitle: formatJobTitle(user.jobTitle),
+    status: contractStatusLabel(user.contracts[0]?.type),
+    details: [
+      { label: "Perusahaan", value: user.company },
+      { label: "Atasan", value: user.supervisor?.name ?? null },
+      { label: "Tanggal bergabung", value: personal.joinDate && formatDateId(personal.joinDate) },
+      { label: "Tanggal lahir", value: personal.birthDate && formatDateId(personal.birthDate) },
+      { label: "No. HP", value: personal.phone },
+      { label: "Alamat", value: personal.homeAddress },
+    ],
+  };
+}
+
 export async function buildStaffDashboardData(nik: string): Promise<StaffDashboardData> {
   const now = new Date();
   const currentYear = Number(
@@ -143,28 +187,8 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
   const rangeStart = getCalendarMonthRange(prevYear, prevMonth).start;
   const rangeEnd = getCalendarMonthRange(currentYear, currentMonth).end;
 
-  const [user, attendances, leaves, violations] = await Promise.all([
-    prisma.user.findUnique({
-      where: { nik },
-      select: {
-        nik: true,
-        name: true,
-        jobTitle: true,
-        company: true,
-        joinDate: true,
-        birthDate: true,
-        phone: true,
-        homeAddress: true,
-        supervisor: { select: { name: true } },
-        department: { select: { name: true } },
-        contracts: {
-          where: { status: "ACTIVE" },
-          orderBy: { startDate: "desc" },
-          take: 1,
-          select: { type: true },
-        },
-      },
-    }),
+  const [profile, attendances, leaves, violations] = await Promise.all([
+    buildStaffProfile(nik),
     prisma.attendance.findMany({
       where: {
         userId: nik,
@@ -192,12 +216,6 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
     }),
   ]);
 
-  if (!user) {
-    throw new Error("User not found");
-  }
-
-  const personal = serializeUserProfile(user);
-
   const calendars = monthRanges.map(({ year, month }) => ({
     year,
     month,
@@ -219,21 +237,7 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
   });
 
   return {
-    profile: {
-      nik: user.nik,
-      name: user.name,
-      department: user.department?.name ?? null,
-      jobTitle: formatJobTitle(user.jobTitle),
-      status: contractStatusLabel(user.contracts[0]?.type),
-      details: [
-        { label: "Perusahaan", value: user.company },
-        { label: "Atasan", value: user.supervisor?.name ?? null },
-        { label: "Tanggal bergabung", value: personal.joinDate && formatDateId(personal.joinDate) },
-        { label: "Tanggal lahir", value: personal.birthDate && formatDateId(personal.birthDate) },
-        { label: "No. HP", value: personal.phone },
-        { label: "Alamat", value: personal.homeAddress },
-      ],
-    },
+    profile,
     violations: dedupeViolations(violations),
     calendars,
     today: jakartaDateKey(now),

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
 import { useNav } from "./NavContext";
 import { BrandLogo } from "./BrandLogo";
@@ -10,21 +11,35 @@ import { ThemeToggle } from "./ThemeToggle";
 
 function UserMenu({ user }: { user: { name: string; role: Role } }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ top: 0, right: 0 });
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Menu dirender ke <body>: blur kaca di dalam navbar kaca tidak menembus ke isi halaman.
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
+
+  function toggle() {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 12, right: window.innerWidth - r.right });
+    setOpen((v) => !v);
+  }
 
   useEffect(() => {
     if (!open) return;
     function onPointer(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
     }
+    const close = () => setOpen(false);
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("mousedown", onPointer);
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
     };
   }, [open]);
 
@@ -32,7 +47,7 @@ function UserMenu({ user }: { user: { name: string; role: Role } }) {
     <div ref={ref} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggle}
         aria-haspopup="menu"
         aria-expanded={open}
         className="flex items-center gap-2.5 rounded-xl px-1.5 py-1 lg:pr-3 hover:bg-[#fdf6e8] ring-1 ring-transparent hover:ring-[#e8dfd0] transition-all"
@@ -56,29 +71,51 @@ function UserMenu({ user }: { user: { name: string; role: Role } }) {
         </svg>
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 mt-2 w-64 rounded-2xl bg-white p-3 shadow-xl ring-1 ring-[#e8dfd0] animate-fade-in"
-        >
-          <div className="px-2 pb-3 border-b border-[#e8dfd0]">
-            <p className="truncate text-sm font-semibold text-[#1a1208]">{user.name}</p>
-            <p className="truncate text-xs text-[#7a4f00]">{ROLE_LABELS[user.role]}</p>
-          </div>
-          <Link
-            href="/dashboard/profil"
-            role="menuitem"
-            onClick={() => setOpen(false)}
-            className="mt-2 flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium text-[#4a3d2e] hover:bg-[#fdf6e8] hover:text-[#503200]"
+      {/* Selalu terpasang agar animasi tutup jalan; saat tertutup visibility:hidden (lihat .user-menu). */}
+      {mounted &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            data-open={open}
+            style={pos}
+            className="user-menu floating-bar fixed z-[60] w-72 max-w-[calc(100vw-1.5rem)] rounded-[1.5rem] border p-2"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-            </svg>
-            Profil saya
-          </Link>
-          <LogoutButton />
-        </div>
-      )}
+            <div className="user-menu-item [--i:0] flex items-center gap-3 rounded-[1.1rem] bg-[#c99a4a]/10 p-3 ring-1 ring-[#c99a4a]/20">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl gradient-brand text-base font-bold text-white shadow-md shadow-[#503200]/25">
+                {user.name.charAt(0)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-[#1a1208]">{user.name}</p>
+                <span className="mt-1 inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-[#c99a4a]/15 px-2 py-0.5 text-[11px] font-semibold text-[#7a4f00]">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+                  {ROLE_LABELS[user.role]}
+                </span>
+              </div>
+            </div>
+            <div className="mx-2 my-2 h-px bg-gradient-to-r from-transparent via-[#c99a4a]/40 to-transparent" aria-hidden />
+            <Link
+              href="/dashboard/profil"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="user-menu-item [--i:1] group flex items-center gap-3 rounded-[0.9rem] p-2 text-sm font-semibold text-[#4a3d2e] transition-colors hover:bg-[#c99a4a]/15 hover:text-[#503200]"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#c99a4a]/15 text-[#7a4f00] ring-1 ring-[#c99a4a]/25">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+              </span>
+              <span className="flex-1">Profil saya</span>
+              <svg className="w-4 h-4 text-[#a08862] transition-transform group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </Link>
+            <div className="user-menu-item [--i:2]">
+              <LogoutButton />
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
