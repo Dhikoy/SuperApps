@@ -41,7 +41,7 @@ function izinOrClockIn(row: DailyRow) {
   const keluar = formatClock(row.clockOutTime);
   if (masuk && keluar) return `${masuk} - ${keluar}`;
   if (masuk) return masuk;
-  return "-";
+  return row.status === "BEBAS_ABSEN" ? "Bebas absen" : "-";
 }
 
 function compareClockIn(a: DailyRow, b: DailyRow, dir: "asc" | "desc") {
@@ -236,7 +236,9 @@ export function DailyAttendanceReport() {
                           ? "text-amber-700 font-medium"
                           : row.status === "ALPHA"
                             ? "text-red-600"
-                            : ""
+                            : row.status === "BEBAS_ABSEN"
+                              ? "text-violet-600"
+                              : ""
                       }
                     >
                       {izinOrClockIn(row)}

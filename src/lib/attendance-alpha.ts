@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { attendanceScopeUserWhere } from "@/lib/attendance-scope";
+import { attendanceRequiredUserWhere, attendanceScopeUserWhere } from "@/lib/attendance-scope";
 import { getCalendarMonthRange } from "@/lib/period";
 import { getDefaultPolicy } from "@/lib/payroll-policy";
 import { toDateKey } from "@/lib/holidays";
@@ -38,6 +38,7 @@ export async function syncAlphaAttendance(options: SyncAlphaOptions = {}) {
   const users = await prisma.user.findMany({
     where: {
       ...attendanceScopeUserWhere(),
+      ...attendanceRequiredUserWhere(),
       ...(options.userId ? { nik: options.userId } : {}),
     },
     select: { nik: true, company: true, joinDate: true },

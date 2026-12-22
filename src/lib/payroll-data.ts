@@ -43,6 +43,7 @@ export async function loadPayrollItems(
       userId: true,
       company: true,
       payrollNoAbsenceCut: true,
+      attendanceExempt: true,
       attendances: { where: { date: { gte: start, lte: end } }, select: { status: true, date: true } },
       overtimes: {
         where: { date: { gte: start, lte: end }, approvalStatus: "APPROVED" },
@@ -80,11 +81,13 @@ export async function loadPayrollItems(
       policyOverride: resolvePolicy(u.company),
       penalty: penaltyMap.get(u.nik) ?? null,
       adjustment: adjustmentMap.get(u.nik) ?? null,
-      noAbsenceCut: u.payrollNoAbsenceCut,
+      // Bebas absen = tidak ada kewajiban hadir, jadi tidak ada potongan tidak masuk
+      noAbsenceCut: u.payrollNoAbsenceCut || u.attendanceExempt,
       bpjs: u.bpjsEnrollment,
       ptkpStatus: u.pph21Profile?.ptkpStatus ?? null,
     }),
     bpjsRates: u.bpjsEnrollment,
+    attendanceExempt: u.attendanceExempt,
     leaves: u.leaveRequests.map((l) => ({
       leaveType: l.leaveType,
       start: l.startDate.toISOString(),

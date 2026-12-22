@@ -32,6 +32,7 @@ type Office = {
 type PresensiConfig = {
   company: string | null;
   flexibleAttendance?: boolean;
+  attendanceExempt?: boolean;
   onBusinessTrip?: boolean;
   office: Office | null;
   schedule: Schedule | null;
@@ -148,7 +149,7 @@ export default function ClockInPage() {
   const schedule: Pick<Schedule, "shiftName" | "standardClockIn" | "standardClockOut"> | null =
     today?.jamKerja ?? shiftChoices.find((s) => s.id === jamKerjaId) ?? config?.schedule ?? null;
 
-  const freeLocation = Boolean(config?.flexibleAttendance || config?.onBusinessTrip);
+  const freeLocation = Boolean(config?.flexibleAttendance || config?.attendanceExempt || config?.onBusinessTrip);
   const allOffices = offices.length > 0 ? offices : config?.office ? [config.office] : [];
   const nearest = location
     ? allOffices
@@ -276,6 +277,13 @@ export default function ClockInPage() {
       </div>
 
       {mode === "loading" && <div className="h-64 animate-pulse rounded-2xl bg-slate-100" />}
+
+      {config?.attendanceExempt && mode === "in" && (
+        <p className="rounded-2xl bg-violet-50 px-4 py-3 text-sm text-violet-800 ring-1 ring-violet-200">
+          Anda ditandai <strong>bebas absen</strong> oleh HR. Clock in tidak wajib; bila tetap clock in, lokasi bebas dan
+          tidak dihitung terlambat.
+        </p>
+      )}
 
       {mode === "done" && today && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">

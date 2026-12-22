@@ -13,6 +13,7 @@ export async function GET() {
     }
 
     const today = getJakartaTodayStart();
+    const me = await prisma.user.findUnique({ where: { nik: session.nik }, select: { attendanceExempt: true } });
     const record = await prisma.attendance.findFirst({
       where: { userId: session.id, date: today },
       select: {
@@ -24,7 +25,7 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ today: record });
+    return NextResponse.json({ today: record, exempt: Boolean(me?.attendanceExempt) });
   } catch (err) {
     console.error("[GET /api/attendance/today]", err);
     return NextResponse.json({ error: "Gagal memuat status presensi hari ini" }, { status: 500 });

@@ -23,7 +23,7 @@ export async function TodayAttendanceHero({ nik }: { nik: string }) {
     }),
     prisma.user.findUnique({
       where: { nik },
-      select: { company: true, officeLocationId: true, workScheduleId: true, officeLocation: true, workSchedule: true },
+      select: { company: true, officeLocationId: true, workScheduleId: true, officeLocation: true, workSchedule: true, attendanceExempt: true },
     }),
     prisma.attendance.findMany({
       where: { userId: nik, date: { lt: today } },
@@ -38,7 +38,9 @@ export async function TodayAttendanceHero({ nik }: { nik: string }) {
 
   const state = !record?.clockInTime ? "in" : !record.clockOutTime ? "out" : "done";
 
-  const mode = state === "in" ? 0 : state === "out" ? 1 : 2;
+  // Bebas absen & belum clock in: tidak ada lampu menyala, clock in hanya opsional
+  const exempt = Boolean(user?.attendanceExempt) && state === "in";
+  const mode = exempt ? -1 : state === "in" ? 0 : state === "out" ? 1 : 2;
 
   // Gaya mesin absen: kartu absen terselip di slot, turun-naik sekali saat dibuka (lihat .punch-card di globals.css).
   return (
@@ -106,7 +108,19 @@ export async function TodayAttendanceHero({ nik }: { nik: string }) {
                 </span>
               </p>
             )}
-            {state === "done" ? (
+            {exempt ? (
+              <div className="space-y-2 text-center">
+                <p className="rounded-xl bg-white/10 py-3.5 text-sm font-semibold text-[#fdf6e8] ring-1 ring-white/15">
+                  Anda bebas absen — clock in tidak wajib
+                </p>
+                <Link
+                  href="/dashboard/presensi/clock-in"
+                  className="punch-btn inline-block text-xs font-semibold text-[#f7c200] hover:underline"
+                >
+                  Tetap clock in (opsional)
+                </Link>
+              </div>
+            ) : state === "done" ? (
               <p className="rounded-xl bg-emerald-500/15 py-3.5 text-center text-sm font-semibold text-[#6ee7b7] ring-1 ring-emerald-400/30">
                 Presensi hari ini lengkap ✓
               </p>

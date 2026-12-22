@@ -20,6 +20,7 @@ type UserRow = {
   company?: string | null;
   jobTitle?: string | null;
   flexibleAttendance?: boolean;
+  attendanceExempt?: boolean;
   resetRequested?: boolean;
   createdAt: string;
 } & UserProfileFields;
@@ -69,6 +70,7 @@ export function KaryawanManager({
   assignableRoles,
   canManage,
   canEditProfile,
+  canSetExempt,
   canViewProfile,
   actorRole,
   actorNik,
@@ -78,6 +80,7 @@ export function KaryawanManager({
   assignableRoles: Role[];
   canManage: boolean;
   canEditProfile: boolean;
+  canSetExempt: boolean;
   canViewProfile: boolean;
   actorRole: Role;
   actorNik: string;
@@ -262,6 +265,26 @@ export function KaryawanManager({
     if (res.ok) {
       setUsers((prev) => prev.map((u) => (u.nik === user.nik ? { ...u, resetRequested: false } : u)));
     }
+  }
+
+  async function toggleAttendanceExempt(user: UserRow) {
+    const next = !user.attendanceExempt;
+    const question = next
+      ? `Tandai "${user.name}" bebas absen? Ia tidak wajib clock in, tidak dihitung alpha/terlambat, dan gajinya tidak dipotong karena tidak masuk.`
+      : `Kembalikan "${user.name}" menjadi wajib absen?`;
+    if (!confirm(question)) return;
+    setError("");
+    setSuccess("");
+    setUpdatingNik(user.nik);
+    const res = await hrFetchJson(`/api/users/${encodeURIComponent(user.nik)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attendanceExempt: next }),
+    });
+    setUpdatingNik(null);
+    if (!res.ok) return setError(res.error);
+    setUsers((prev) => prev.map((u) => (u.nik === user.nik ? { ...u, attendanceExempt: next } : u)));
+    setSuccess(next ? `${user.name} sekarang bebas absen.` : `${user.name} kembali wajib absen.`);
   }
 
   async function handleLogoutAll(user: UserRow) {
@@ -772,6 +795,11 @@ export function KaryawanManager({
                                 Lintas kantor
                               </div>
                             )}
+                            {user.attendanceExempt && (
+                              <span className="mt-0.5 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-200">
+                                Bebas absen
+                              </span>
+                            )}
                             {displayJobTitle && (
                               <div
                                 className="text-[10px] text-slate-400 font-normal truncate"
@@ -821,6 +849,21 @@ export function KaryawanManager({
                       {hasAksiCol && (
                         <td data-label="Aksi" className="px-3 py-3 text-right">
                           <div className="flex flex-wrap justify-end gap-1.5">
+                            {canSetExempt && canManageUser(actorRole, user.role) && (
+                              <button
+                                type="button"
+                                aria-pressed={Boolean(user.attendanceExempt)}
+                                onClick={() => toggleAttendanceExempt(user)}
+                                disabled={updatingNik === user.nik}
+                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 transition-colors disabled:opacity-50 ${
+                                  user.attendanceExempt
+                                    ? "bg-violet-600 text-white ring-violet-600 hover:bg-violet-700"
+                                    : "bg-white text-slate-600 ring-slate-200 hover:bg-violet-50 hover:text-violet-700"
+                                }`}
+                              >
+                                {user.attendanceExempt ? "✓ Bebas absen" : "Bebas absen"}
+                              </button>
+                            )}
                             {canEditProfileRow && (
                               <button
                                 type="button"

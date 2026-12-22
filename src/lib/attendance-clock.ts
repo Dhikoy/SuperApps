@@ -49,7 +49,8 @@ export async function performClockIn(input: ClockInput): Promise<ClockResult> {
   const presensi = await resolvePresensiForUser(user);
   const geoOffices = await resolveGeoOfficesForUser(user);
   const onBusinessTrip = await hasApprovedBusinessTripToday(userNik);
-  const flexibleGeo = user.flexibleAttendance;
+  // Karyawan bebas absen boleh clock in dari mana saja (opsional, tidak pernah terlambat)
+  const flexibleGeo = user.flexibleAttendance || user.attendanceExempt;
 
   if (geoOffices.length === 0 && !onBusinessTrip && !flexibleGeo) {
     return { ok: false, error: "Lokasi kantor belum dikonfigurasi. Hubungi HRD.", status: 503 };
@@ -99,7 +100,7 @@ export async function performClockIn(input: ClockInput): Promise<ClockResult> {
     if (schedule) standardClockIn = schedule.standardClockIn;
   }
 
-  const status = resolveAttendanceStatus(clockInTime, standardClockIn);
+  const status = user.attendanceExempt ? "HADIR" : resolveAttendanceStatus(clockInTime, standardClockIn);
   const storedSelfie = await saveSelfieImage(selfieImage, {
     userNik,
     kind: "in",

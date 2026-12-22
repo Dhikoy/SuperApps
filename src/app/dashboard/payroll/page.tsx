@@ -27,6 +27,8 @@ type PayrollItem = {
   standardWorkDays: number;
   workDays: { auto: number; used: number; manual: boolean };
   absence: { days: number; dailyRate: number; exempt: boolean; dates: { date: string; status: string }[] };
+  /** Ditandai HR bebas absen di Master Karyawan (otomatis tidak dipotong) */
+  attendanceExempt?: boolean;
   extraPay: number;
   adminFee: number;
   grossPay: number;
@@ -401,7 +403,11 @@ export default function PayrollPage() {
                         <p className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2">{item.name}</p>
                         <p className="text-xs text-slate-500">
                           {item.company ?? "-"}
-                          {item.absence.exempt && <span className="ml-1 text-sky-700">· tidak dipotong absen</span>}
+                          {item.attendanceExempt ? (
+                            <span className="ml-1 text-violet-700">· bebas absen</span>
+                          ) : (
+                            item.absence.exempt && <span className="ml-1 text-sky-700">· tidak dipotong absen</span>
+                          )}
                         </p>
                       </td>
                       <td className="px-5 py-3">
@@ -553,12 +559,18 @@ function PayrollDetail({
           </div>
         )}
 
-        <label className="mt-3 flex items-start gap-2 text-xs text-slate-700">
-          <input type="checkbox" checked={item.absence.exempt} disabled={busy} onChange={(e) => onExempt(e.target.checked)} className="mt-0.5" />
-          <span>
-            Karyawan ini <strong>tidak dipotong</strong> karena tidak masuk (lembur tidak tercatat, jam kerja beda, dll). Berlaku untuk semua periode.
-          </span>
-        </label>
+        {item.attendanceExempt ? (
+          <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-800 ring-1 ring-violet-200">
+            Karyawan ini <strong>bebas absen</strong> (diatur di Master Karyawan), jadi otomatis tidak dipotong karena tidak masuk.
+          </p>
+        ) : (
+          <label className="mt-3 flex items-start gap-2 text-xs text-slate-700">
+            <input type="checkbox" checked={item.absence.exempt} disabled={busy} onChange={(e) => onExempt(e.target.checked)} className="mt-0.5" />
+            <span>
+              Karyawan ini <strong>tidak dipotong</strong> karena tidak masuk (lembur tidak tercatat, jam kerja beda, dll). Berlaku untuk semua periode.
+            </span>
+          </label>
+        )}
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4">

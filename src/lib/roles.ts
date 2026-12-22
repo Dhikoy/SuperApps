@@ -290,6 +290,11 @@ export function canManageUser(actorRole: Role, targetRole: Role): boolean {
 }
 
 /** Edit profil karyawan (nama, tgl lahir, rekening, dll.) — hanya Super Admin & HRD */
+/** Tandai karyawan "bebas absen" — Super Admin & yang mengelola modul HR */
+export function canSetAttendanceExempt(role: Role): boolean {
+  return hasPermission(role, "hr:manage");
+}
+
 export function canEditEmployeeProfile(role: Role): boolean {
   return role === "SUPER_ADMIN" || role === "HRD";
 }

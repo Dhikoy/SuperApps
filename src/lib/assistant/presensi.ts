@@ -78,7 +78,9 @@ export async function answerBelumAbsen(session: SessionUser) {
       isWorkDay(today, patternOf(r.company), new Set())
   );
   const s = report.summary;
-  const summary = `Hadir ${s.hadir} · Telat ${s.terlambat} · Izin/cuti ${s.izin} · Belum absen ${missing.length}`;
+  const summary =
+    `Hadir ${s.hadir} · Telat ${s.terlambat} · Izin/cuti ${s.izin} · Belum absen ${missing.length}` +
+    (s.bebasAbsen ? ` · Bebas absen ${s.bebasAbsen}` : "");
   if (missing.length === 0) return `Semua karyawan yang wajib masuk hari ini sudah absen.\n${summary}`;
 
   const byCompany = new Map<string, string[]>();

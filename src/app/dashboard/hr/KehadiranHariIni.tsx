@@ -16,10 +16,11 @@ export type KehadiranRow = {
   clockInTime: string | null;
 };
 
-// Warna sama dengan grafik rekap; "Belum Absen" memakai emas brand (#f7c200).
+// Warna sama dengan grafik rekap; "Belum Absen" memakai emas brand (#f7c200), "Bebas Absen" abu netral.
 const STATUSES = [
   ...RECAP_STATUSES,
   { key: "BELUM_ABSEN", label: "Belum Absen", color: "#f7c200" },
+  { key: "BEBAS_ABSEN", label: "Bebas Absen", color: "#94a3b8" },
 ];
 
 /** Donut kehadiran hari ini + kartu "Belum Absen"; `children` = kartu indikator lain. */
@@ -38,6 +39,8 @@ export function KehadiranHariIni({
   const segments = STATUSES.map((s) => ({ ...s, value: rows.filter((r) => r.status === s.key).length }));
   const count = (key: string) => segments.find((s) => s.key === key)!.value;
   const present = count("HADIR") + count("TERLAMBAT");
+  // Karyawan bebas absen tidak ikut dihitung "sudah hadir x dari y"
+  const required = rows.length - count("BEBAS_ABSEN");
   const opened = STATUSES.find((s) => s.key === open);
   const list = rows.filter((r) => r.status === open);
 
@@ -69,9 +72,12 @@ export function KehadiranHariIni({
             >
               <p className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
                 {present}
-                <span className="text-base font-semibold text-slate-400">/{rows.length}</span>
+                <span className="text-base font-semibold text-slate-400">/{required}</span>
               </p>
               <p className="text-xs text-slate-500">sudah hadir</p>
+              {count("BEBAS_ABSEN") > 0 && (
+                <p className="text-[11px] text-slate-400">+{count("BEBAS_ABSEN")} bebas absen</p>
+              )}
             </DitherDonutChart>
 
             <ul className="w-full flex-1 space-y-1">

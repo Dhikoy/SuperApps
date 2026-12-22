@@ -8,8 +8,9 @@ import { useNav } from "./NavContext";
 import { BrandLogo } from "./BrandLogo";
 import { LogoutButton } from "./LogoutButton";
 import { ThemeToggle } from "./ThemeToggle";
+import { Avatar } from "./Avatar";
 
-function UserMenu({ user }: { user: { name: string; role: Role } }) {
+function UserMenu({ user }: { user: { name: string; role: Role; avatarUrl?: string | null } }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ top: 0, right: 0 });
   const ref = useRef<HTMLDivElement>(null);
@@ -52,9 +53,11 @@ function UserMenu({ user }: { user: { name: string; role: Role } }) {
         aria-expanded={open}
         className="flex items-center gap-2.5 rounded-xl px-1.5 py-1 lg:pr-3 hover:bg-[#fdf6e8] ring-1 ring-transparent hover:ring-[#e8dfd0] transition-all"
       >
-        <span className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl gradient-brand flex items-center justify-center text-white text-sm font-bold shadow-md shadow-[#503200]/25">
-          {user.name.charAt(0)}
-        </span>
+        <Avatar
+          name={user.name}
+          src={user.avatarUrl}
+          className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl gradient-brand text-white text-sm font-bold shadow-md shadow-[#503200]/25"
+        />
         <span className="hidden lg:block text-left max-w-[180px]">
           <span className="block truncate text-sm font-semibold text-[#1a1208]">{user.name}</span>
           <span className="block truncate text-xs text-[#7a4f00]">{ROLE_LABELS[user.role]}</span>
@@ -82,9 +85,11 @@ function UserMenu({ user }: { user: { name: string; role: Role } }) {
             className="user-menu floating-bar fixed z-[60] w-72 max-w-[calc(100vw-1.5rem)] rounded-[1.5rem] border p-2"
           >
             <div className="user-menu-item [--i:0] flex items-center gap-3 rounded-[1.1rem] bg-[#c99a4a]/10 p-3 ring-1 ring-[#c99a4a]/20">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl gradient-brand text-base font-bold text-white shadow-md shadow-[#503200]/25">
-                {user.name.charAt(0)}
-              </span>
+              <Avatar
+                name={user.name}
+                src={user.avatarUrl}
+                className="h-11 w-11 shrink-0 rounded-2xl gradient-brand text-base font-bold text-white shadow-md shadow-[#503200]/25"
+              />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-[#1a1208]">{user.name}</p>
                 <span className="mt-1 inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-[#c99a4a]/15 px-2 py-0.5 text-[11px] font-semibold text-[#7a4f00]">
@@ -120,7 +125,7 @@ function UserMenu({ user }: { user: { name: string; role: Role } }) {
   );
 }
 
-export function TopBar({ user }: { user: { name: string; role: Role } }) {
+export function TopBar({ user }: { user: { name: string; role: Role; avatarUrl?: string | null } }) {
   const { toggleMenu } = useNav();
   const now = new Date();
   const greeting =

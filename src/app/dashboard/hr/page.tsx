@@ -48,7 +48,7 @@ export default async function HrDashboardPage() {
       canSeeAllAttendance
         ? prisma.attendance.groupBy({
             by: ["date", "status"],
-            where: { date: { lte: getJakartaTodayEnd() } },
+            where: { date: { lte: getJakartaTodayEnd() }, user: { attendanceExempt: false } },
             _count: { _all: true },
           })
         : null,

@@ -246,7 +246,7 @@ export async function reviewAttendanceCorrection(
     standardClockInFromConfig(presensi?.schedule) ||
     DEFAULT_CLOCK_IN;
   const autoStatus = (clockIn: string | null) =>
-    clockIn ? resolveAttendanceStatus(clockIn, standardIn) : att?.status ?? "HADIR";
+    clockIn ? (user?.attendanceExempt ? "HADIR" : resolveAttendanceStatus(clockIn, standardIn)) : att?.status ?? "HADIR";
 
   let requested: Pick<typeof corr, "requestedClockIn" | "requestedClockOut" | "requestedStatus"> = corr;
   if (edit) {
