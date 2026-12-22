@@ -5,6 +5,7 @@ import { KaryawanManager } from "@/components/KaryawanManager";
 import { getAssignableRoles, hasAnyPermission, hasPermission, canEditEmployeeProfile, canManageUser, canSetAttendanceExempt, type Role } from "@/lib/roles";
 import { isResetRequestActive } from "@/lib/password-reset";
 import { serializeUserProfile, USER_PROFILE_SELECT } from "@/lib/user-profile";
+import { avatarUrl } from "@/lib/avatar";
 
 export default async function KaryawanPage() {
   const session = await getSession();
@@ -31,6 +32,7 @@ export default async function KaryawanPage() {
     phone: string | null;
     flexibleAttendance: boolean;
     attendanceExempt: boolean;
+    avatarPath: string | null;
     passwordResetRequestedAt: Date | null;
   };
   let users: KaryawanRow[] = [];
@@ -48,6 +50,7 @@ export default async function KaryawanPage() {
         jobTitle: true,
         flexibleAttendance: true,
         attendanceExempt: true,
+        avatarPath: true,
         createdAt: true,
         passwordResetRequestedAt: true,
         ...USER_PROFILE_SELECT,
@@ -84,8 +87,9 @@ export default async function KaryawanPage() {
       {!dbError && (
         <KaryawanManager
           users={users
-            .map(({ passwordResetRequestedAt, ...u }) => ({
+            .map(({ passwordResetRequestedAt, avatarPath, ...u }) => ({
               ...u,
+              avatarUrl: avatarUrl(avatarPath),
               role: u.role as Role,
               createdAt: u.createdAt.toISOString(),
               ...serializeUserProfile(u),

@@ -11,6 +11,7 @@ import { hrFetchJson } from "@/lib/hr-fetch";
 import { type UserProfileFields, formatJobTitle } from "@/lib/user-profile";
 import { suggestUserIdFromName } from "@/lib/user-id";
 import { SearchableList } from "@/components/SearchableList";
+import { Avatar } from "@/components/Avatar";
 
 type UserRow = {
   nik: string;
@@ -21,6 +22,7 @@ type UserRow = {
   jobTitle?: string | null;
   flexibleAttendance?: boolean;
   attendanceExempt?: boolean;
+  avatarUrl?: string | null;
   resetRequested?: boolean;
   createdAt: string;
 } & UserProfileFields;
@@ -786,6 +788,12 @@ export function KaryawanManager({
                         {user.nik}
                       </td>
                       <td data-label="Nama" className="px-3 py-3 font-medium text-slate-900 min-w-0">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar
+                            name={user.name}
+                            src={user.avatarUrl}
+                            className="h-10 w-10 shrink-0 rounded-full gradient-brand text-sm font-bold text-white"
+                          />
                           <div className="min-w-0">
                             <div className="truncate" title={user.name}>
                               {user.name}
@@ -809,6 +817,7 @@ export function KaryawanManager({
                               </div>
                             )}
                           </div>
+                        </div>
                       </td>
                       <td data-label="PT" className="px-3 py-3 text-slate-600 text-xs">
                         {user.company ?? "—"}

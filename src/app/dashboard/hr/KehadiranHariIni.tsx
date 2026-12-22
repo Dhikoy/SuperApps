@@ -26,7 +26,7 @@ const STATUSES = [
 /** Donut kehadiran hari ini + kartu "Belum Absen"; `children` = kartu indikator lain. */
 export function KehadiranHariIni({
   dateLabel,
-  rows,
+  rows: allRows,
   children,
 }: {
   dateLabel: string;
@@ -35,9 +35,13 @@ export function KehadiranHariIni({
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [showExempt, setShowExempt] = useState(false);
 
-  const segments = STATUSES.map((s) => ({ ...s, value: rows.filter((r) => r.status === s.key).length }));
-  const count = (key: string) => segments.find((s) => s.key === key)!.value;
+  // Karyawan bebas absen disembunyikan dari grafik kecuali dimunculkan lewat tombol
+  const exemptCount = allRows.filter((r) => r.status === "BEBAS_ABSEN").length;
+  const rows = showExempt ? allRows : allRows.filter((r) => r.status !== "BEBAS_ABSEN");
+  const segments = STATUSES.filter((s) => showExempt || s.key !== "BEBAS_ABSEN").map((s) => ({ ...s, value: rows.filter((r) => r.status === s.key).length }));
+  const count = (key: string) => segments.find((s) => s.key === key)?.value ?? 0;
   const present = count("HADIR") + count("TERLAMBAT");
   // Karyawan bebas absen tidak ikut dihitung "sudah hadir x dari y"
   const required = rows.length - count("BEBAS_ABSEN");
@@ -108,6 +112,18 @@ export function KehadiranHariIni({
                   </button>
                 </li>
               ))}
+              {exemptCount > 0 && (
+                <li>
+                  <button
+                    type="button"
+                    aria-pressed={showExempt}
+                    onClick={() => setShowExempt((v) => !v)}
+                    className="w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#7a4f00] hover:underline"
+                  >
+                    {showExempt ? "Sembunyikan bebas absen" : `Tampilkan bebas absen (${exemptCount})`}
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         </Card>
