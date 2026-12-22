@@ -20,6 +20,7 @@ import { buildStaffProfile } from "@/lib/staff-dashboard";
 import { RECAP_STATUSES, type RecapCounts } from "@/lib/attendance-recap";
 import { ProfilGaugeCard, ProfilStatTiles } from "./ProfilSummary";
 import { SettingsTabs } from "./SettingsTabs";
+import { AvatarForm } from "./AvatarForm";
 
 type Props = {
   searchParams: Promise<{ year?: string; month?: string; changePassword?: string }>;
@@ -123,6 +124,12 @@ export default async function ProfilPage({ searchParams }: Props) {
                 id: "akun",
                 label: "Akun",
                 content: (
+                  <div className="space-y-4">
+                  <Card className="p-5 sm:p-6">
+                    <h3 className="font-semibold text-slate-900 mb-1">Foto Profil</h3>
+                    <p className="text-sm text-slate-500 mb-5">Supaya rekan kerja mudah mengenali Anda</p>
+                    <AvatarForm name={session.name} avatarUrl={profile.avatarUrl} />
+                  </Card>
                   <Card className="p-5 sm:p-6">
                     <h3 className="font-semibold text-slate-900 mb-1">Ganti User ID</h3>
                     <p className="text-sm text-slate-500 mb-5">
@@ -130,6 +137,7 @@ export default async function ProfilPage({ searchParams }: Props) {
                     </p>
                     <ChangeUserIdForm currentUserId={session.userId} />
                   </Card>
+                  </div>
                 ),
               },
               {

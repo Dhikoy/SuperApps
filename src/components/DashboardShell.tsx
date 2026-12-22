@@ -12,7 +12,7 @@ import { PushPrompt } from "./PushPrompt";
 import type { Role } from "@/lib/roles";
 
 type DashboardShellProps = {
-  user: { id: string; name: string; userId: string; role: Role };
+  user: { id: string; name: string; userId: string; role: Role; avatarUrl?: string | null };
   children: React.ReactNode;
 };
 

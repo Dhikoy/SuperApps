@@ -142,6 +142,8 @@ model User {
   payrollNoAbsenceCut Boolean @default(false)
   /// Ditandai HR: boleh kerja tanpa absen (tidak alpha/terlambat/belum absen, gaji tidak dipotong karena tidak masuk)
   attendanceExempt Boolean @default(false)
+  /// Nama file foto profil di data/avatars (null = tampil inisial)
+  avatarPath    String?
   mustChangePassword Boolean @default(false)
   /// Naik setiap sesi dicabut (reset password, keluarkan semua perangkat); token lama ditolak
   sessionVersion Int @default(0)

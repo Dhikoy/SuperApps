@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { avatarUrl } from "@/lib/avatar";
 import { formatDateId, formatJobTitle, serializeUserProfile } from "@/lib/user-profile";
 import { getCalendarMonthRange } from "@/lib/period";
 import { iterateJakartaDates } from "@/lib/workdays";
@@ -20,6 +21,7 @@ export type StaffProfile = {
   department: string | null;
   jobTitle: string | null;
   status: string;
+  avatarUrl: string | null;
   /** Rincian yang muncul saat kartu profil dibuka; null = belum diisi. Rekening sengaja tidak ikut. */
   details: { label: string; value: string | null }[];
 };
@@ -136,6 +138,7 @@ export async function buildStaffProfile(nik: string): Promise<StaffProfile> {
       birthDate: true,
       phone: true,
       homeAddress: true,
+      avatarPath: true,
       supervisor: { select: { name: true } },
       department: { select: { name: true } },
       contracts: {
@@ -156,6 +159,7 @@ export async function buildStaffProfile(nik: string): Promise<StaffProfile> {
     department: user.department?.name ?? null,
     jobTitle: formatJobTitle(user.jobTitle),
     status: contractStatusLabel(user.contracts[0]?.type),
+    avatarUrl: avatarUrl(user.avatarPath),
     details: [
       { label: "Perusahaan", value: user.company },
       { label: "Atasan", value: user.supervisor?.name ?? null },

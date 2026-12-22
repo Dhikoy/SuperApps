@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import type { StaffProfile } from "@/lib/staff-dashboard";
+import { Avatar } from "./Avatar";
 
 const ACTION_BASE =
   "flex h-12 min-w-0 items-center gap-3 rounded-2xl px-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f7c200]";
@@ -74,9 +75,12 @@ export function ProfileCard({
         </div>
 
         <div className="mt-5 flex items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#f7c200,#b07800)] text-lg font-bold text-black ring-2 ring-white/15">
-            {initials || "?"}
-          </div>
+          <Avatar
+            name={profile.name}
+            src={profile.avatarUrl}
+            initials={initials || "?"}
+            className="h-14 w-14 shrink-0 rounded-full bg-[linear-gradient(135deg,#f7c200,#b07800)] text-lg font-bold text-black ring-2 ring-white/15"
+          />
           <div className="min-w-0">
             <h2 className="text-lg font-semibold leading-snug tracking-tight sm:text-xl">{profile.name}</h2>
             <p className="mt-0.5 text-sm text-white/65">{profile.jobTitle ?? "-"}</p>
