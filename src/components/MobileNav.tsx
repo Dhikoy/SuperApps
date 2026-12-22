@@ -71,6 +71,8 @@ export function MobileNav({ user }: { user: { role: Role } }) {
       .then((data) => {
         if (!active || !data) return;
         const today = data.today as { clockInTime: string | null; clockOutTime: string | null } | null;
+        // Bebas absen & belum clock in: tidak perlu tanda merah "belum clock in"
+        if (data.exempt && !today?.clockInTime) return setClockState("done");
         setClockState(!today?.clockInTime ? "in" : !today.clockOutTime ? "out" : "done");
       })
       .catch(() => null);

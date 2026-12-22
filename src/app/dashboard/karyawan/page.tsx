@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { requirePermission, PageHeader, AlertBanner } from "@/components/ui";
 import { KaryawanManager } from "@/components/KaryawanManager";
-import { getAssignableRoles, hasAnyPermission, hasPermission, canEditEmployeeProfile, canManageUser, type Role } from "@/lib/roles";
+import { getAssignableRoles, hasAnyPermission, hasPermission, canEditEmployeeProfile, canManageUser, canSetAttendanceExempt, type Role } from "@/lib/roles";
 import { isResetRequestActive } from "@/lib/password-reset";
 import { serializeUserProfile, USER_PROFILE_SELECT } from "@/lib/user-profile";
 
@@ -30,6 +30,7 @@ export default async function KaryawanPage() {
     homeAddress: string | null;
     phone: string | null;
     flexibleAttendance: boolean;
+    attendanceExempt: boolean;
     passwordResetRequestedAt: Date | null;
   };
   let users: KaryawanRow[] = [];
@@ -46,6 +47,7 @@ export default async function KaryawanPage() {
         company: true,
         jobTitle: true,
         flexibleAttendance: true,
+        attendanceExempt: true,
         createdAt: true,
         passwordResetRequestedAt: true,
         ...USER_PROFILE_SELECT,
@@ -97,6 +99,7 @@ export default async function KaryawanPage() {
           assignableRoles={assignableRoles}
           canManage={canManage}
           canEditProfile={canEditProfile}
+          canSetExempt={canSetAttendanceExempt(session.role)}
           canViewProfile={canViewProfile}
           actorRole={session.role}
           actorNik={session.nik}

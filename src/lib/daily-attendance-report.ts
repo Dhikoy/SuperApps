@@ -22,6 +22,8 @@ export type DailyReportSummary = {
   izin: number;
   alpha: number;
   belumAbsen: number;
+  /** Ditandai HR boleh kerja tanpa absen — tidak dihitung belum absen */
+  bebasAbsen: number;
   total: number;
 };
 
@@ -59,6 +61,7 @@ export async function buildDailyAttendanceReport(
       userId: true,
       name: true,
       company: true,
+      attendanceExempt: true,
       department: { select: { name: true } },
       workSchedule: { select: { standardClockIn: true, standardClockOut: true } },
     },
@@ -102,6 +105,22 @@ export async function buildDailyAttendanceReport(
   const rows: DailyReportRow[] = users.map((user) => {
     const att = attendanceByUser.get(user.nik);
     const leaveType = leaveByUser.get(user.nik) ?? null;
+
+    // Bebas absen: tetap tampil (dengan jam bila ia clock in), kecuali sedang cuti/izin
+    if (user.attendanceExempt && !leaveType && att?.status !== "IZIN") {
+      return {
+        nik: user.nik,
+        userId: user.userId,
+        name: user.name,
+        department: user.department?.name ?? null,
+        company: user.company,
+        status: "BEBAS_ABSEN",
+        leaveType: null,
+        clockInTime: formatScanLog(att?.clockInTime ?? null),
+        clockOutTime: att?.clockOutTime ?? null,
+        workHours: null,
+      };
+    }
 
     if (att) {
       const shift = att.jamKerja ?? user.workSchedule;
@@ -154,6 +173,7 @@ export async function buildDailyAttendanceReport(
     izin: rows.filter((r) => r.status === "IZIN").length,
     alpha: rows.filter((r) => r.status === "ALPHA").length,
     belumAbsen: rows.filter((r) => r.status === "BELUM_ABSEN").length,
+    bebasAbsen: rows.filter((r) => r.status === "BEBAS_ABSEN").length,
     total: rows.length,
   };
 

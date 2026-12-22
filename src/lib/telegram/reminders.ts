@@ -13,6 +13,7 @@ import { sendPush } from "@/lib/push";
 import { getDefaultPolicy } from "@/lib/payroll-policy";
 import { isWorkDay } from "@/lib/workdays";
 import { toDateKey } from "@/lib/holidays";
+import { attendanceRequiredUserWhere } from "@/lib/attendance-scope";
 import type { TelegramSendOpts } from "@/lib/telegram/client";
 
 function dateKeyJakarta(d = new Date()) {
@@ -38,7 +39,10 @@ export async function runTelegramAttendanceReminders() {
   const nowMin = timeToMinutes(getJakartaClockTime());
   const today = getJakartaTodayStart();
   const users = await prisma.user.findMany({
-    where: { OR: [{ telegramChatId: { not: null } }, { pushSubscriptions: { some: {} } }] },
+    where: {
+      OR: [{ telegramChatId: { not: null } }, { pushSubscriptions: { some: {} } }],
+      ...attendanceRequiredUserWhere(),
+    },
     include: { officeLocation: true, workSchedule: true },
   });
   // Push "belum clock in" hanya di hari kerja PT-nya (bukan libur nasional / akhir pekan MON_FRI)

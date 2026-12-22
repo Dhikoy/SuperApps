@@ -20,6 +20,7 @@ export async function GET() {
       officeLocation: true,
       workSchedule: true,
       flexibleAttendance: true,
+      attendanceExempt: true,
     },
   });
 
@@ -35,6 +36,7 @@ export async function GET() {
   return NextResponse.json({
     company: user.company,
     flexibleAttendance: user.flexibleAttendance,
+    attendanceExempt: user.attendanceExempt,
     onBusinessTrip,
     ...config,
   });

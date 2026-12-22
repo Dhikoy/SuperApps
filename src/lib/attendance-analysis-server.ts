@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { attendanceScopeUserWhere } from "@/lib/attendance-scope";
+import { attendanceRequiredUserWhere, attendanceScopeUserWhere } from "@/lib/attendance-scope";
 import {
   analyzeAttendancePeriod,
   summarizeAttendanceAnalysis,
@@ -30,6 +30,7 @@ export async function getAttendanceAnalysis(input: {
     prisma.user.findMany({
       where: {
         ...attendanceScopeUserWhere(),
+        ...attendanceRequiredUserWhere(),
         ...(input.company ? { company: input.company } : {}),
       },
       select: {

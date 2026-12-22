@@ -32,6 +32,7 @@ export function StatusBadge({ status }: { status: string }) {
     IZIN: "bg-blue-50 text-blue-700 ring-blue-200",
     ALPHA: "bg-red-50 text-red-700 ring-red-200",
     BELUM_ABSEN: "bg-slate-100 text-slate-600 ring-slate-200",
+    BEBAS_ABSEN: "bg-violet-50 text-violet-700 ring-violet-200",
   };
 
   const labels: Record<string, string> = {
@@ -56,6 +57,7 @@ export function StatusBadge({ status }: { status: string }) {
     IZIN: "Izin",
     ALPHA: "Alpha",
     BELUM_ABSEN: "Belum Absen",
+    BEBAS_ABSEN: "Bebas Absen",
   };
 
   return (

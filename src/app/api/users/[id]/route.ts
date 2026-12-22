@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { countOwnedRecords, deleteUserWithRelations, DeleteUserBlockedError } from "@/lib/delete-user";
 import { resolveUserIdForUpdate } from "@/lib/user-id-server";
 import { parseOptionalDate, serializeUserProfile, USER_PROFILE_SELECT } from "@/lib/user-profile";
-import { canDeleteUser, canAssignUserRole, canEditEmployeeProfile, canManageUser, getAssignableRoles, hasPermission, resolveRoleForCompany, type Role } from "@/lib/roles";
+import { canDeleteUser, canAssignUserRole, canEditEmployeeProfile, canManageUser, canSetAttendanceExempt, getAssignableRoles, hasPermission, resolveRoleForCompany, type Role } from "@/lib/roles";
 import { writeAuditLog } from "@/lib/audit-log";
 
 type Params = { params: Promise<{ id: string }> };
@@ -19,6 +19,7 @@ const BASE_USER_SELECT = {
   createdAt: true,
   ...USER_PROFILE_SELECT,
   flexibleAttendance: true,
+  attendanceExempt: true,
 } as const;
 
 export async function PATCH(request: NextRequest, { params }: Params) {
@@ -111,6 +112,26 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   }
   if (body.flexibleAttendance !== undefined) {
     data.flexibleAttendance = Boolean(body.flexibleAttendance);
+  }
+
+  if (body.attendanceExempt !== undefined) {
+    if (!canSetAttendanceExempt(session.role)) {
+      return NextResponse.json({ error: "Hanya Super Admin / HR yang bisa menandai bebas absen" }, { status: 403 });
+    }
+    if (typeof body.attendanceExempt !== "boolean") {
+      return NextResponse.json({ error: "attendanceExempt harus true/false" }, { status: 400 });
+    }
+    data.attendanceExempt = body.attendanceExempt;
+    if (body.attendanceExempt !== target.attendanceExempt) {
+      await writeAuditLog({
+        actorId: session.nik,
+        actorName: session.name,
+        action: "UPDATE_ATTENDANCE_EXEMPT",
+        entity: "User",
+        entityId: nik,
+        details: `${target.name}: ${body.attendanceExempt ? "bebas absen" : "wajib absen"}`,
+      });
+    }
   }
 
   if (body.userId !== undefined) {
