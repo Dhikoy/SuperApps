@@ -102,7 +102,14 @@ export function policyFromRecord(record: {
 
 export function getDefaultPolicy(company: string | null | undefined): PayrollPolicyConfig | null {
   if (!company) return null;
-  return DEFAULT_PAYROLL_POLICIES.find((p) => p.company === company.toUpperCase()) ?? null;
+  const code = company.toUpperCase();
+  // PT yang ditambahkan lewat menu belum punya aturan sendiri: pakai aturan umum 5 hari kerja (sama dengan BCI)
+  return DEFAULT_PAYROLL_POLICIES.find((p) => p.company === code) ?? { ...DEFAULT_PAYROLL_POLICIES[0], company: code };
+}
+
+/** "21 + 1 libur / 22": hari masuk, libur yang tetap dibayar, dan hari kerja standar */
+export function formatWorkDays(workDays: { used: number; paidOff: number }, standard: number) {
+  return `${workDays.used}${workDays.paidOff ? ` + ${workDays.paidOff} libur` : ""} / ${standard}`;
 }
 
 export function formatRupiah(amount: number): string {

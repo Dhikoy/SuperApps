@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MONTHS_ID } from "@/lib/period";
-import { formatRupiah } from "@/lib/payroll-policy";
+import { formatRupiah, formatWorkDays } from "@/lib/payroll-policy";
 import { SlipAdjustmentRows } from "@/components/SlipAdjustmentRows";
 
 type PayrollItem = {
@@ -17,7 +17,7 @@ type PayrollItem = {
   adminFee: number;
   extraPay: number;
   standardWorkDays: number;
-  workDays: { used: number };
+  workDays: { used: number; paidOff: number };
   deductions: { key: string; label: string; amount: number; waived: boolean }[];
   totalGaji: number;
   penalty?: { amount: number };
@@ -84,7 +84,7 @@ export function SlipGajiProfil() {
             <div className="flex justify-between"><span>Nama</span><strong>{item.name}</strong></div>
             <div className="flex justify-between"><span>PT</span><span>{item.company}</span></div>
             <div className="flex justify-between"><span>Gaji Pokok</span><span>{formatRupiah(item.gajiPokok)}</span></div>
-            <div className="flex justify-between"><span>Hari Masuk</span><span>{item.workDays.used} / {item.standardWorkDays}</span></div>
+            <div className="flex justify-between"><span>Hari Masuk</span><span>{formatWorkDays(item.workDays, item.standardWorkDays)}</span></div>
             <div className="flex justify-between"><span>Lembur</span><span>{formatRupiah(item.overtime.tunjanganLembur)}</span></div>
             <SlipAdjustmentRows adjustment={item.adjustment} adminFee={item.adminFee} extraPay={item.extraPay} deductions={item.deductions} />
             <div className="flex justify-between border-t pt-2 font-bold text-base">
