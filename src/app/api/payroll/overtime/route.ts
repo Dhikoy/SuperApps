@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
   if (!bulk && eligible.length === 0) {
     const reason = skipped[0]?.reason ?? "Karyawan tidak ditemukan";
     return NextResponse.json(
-      { error: reason.startsWith("Lembur") ? "Lembur hanya berlaku untuk perusahaan mode hourly (BCI, PIC, MKTECH, MNT, DPI)" : reason },
+      { error: reason },
       { status: reason.startsWith("Lembur") ? 400 : 404 }
     );
   }

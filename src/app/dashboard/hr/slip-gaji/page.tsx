@@ -9,12 +9,15 @@ import { SlipAdjustmentRows } from "@/components/SlipAdjustmentRows";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
 import { SearchableList } from "@/components/SearchableList";
+import { Avatar } from "@/components/Avatar";
+import { PayrollStatusBadge } from "@/components/PayrollStatusBadge";
 
 type PayrollItem = {
   nik: string;
   name: string;
   userId: string;
   company: string | null;
+  avatarUrl: string | null;
   gajiPokok: number;
   attendance: { hariKerjaAktual: number };
   overtime: { tunjanganLembur: number };
@@ -24,10 +27,65 @@ type PayrollItem = {
   standardWorkDays: number;
   workDays: { used: number; paidOff: number };
   deductions: { key: string; label: string; amount: number; waived: boolean }[];
+  totalDeductions: number;
+  approval: { status: "PENDING" | "APPROVED" | "CHANGED"; by: string | null };
   totalGaji: number;
   penalty?: { slipLabel: string | null; warning: string | null; amount: number };
   adjustment?: { allowance: number; mealAllowance: number; deduction: number; note: string | null };
 };
+
+/** Warna tetap per PT, supaya kartu mudah dikenali; PT baru memakai DEFAULT_TONE. */
+const PT_TONES: Record<string, { border: string; header: string; solid: string }> = {
+  BCI: { border: "border-l-[#f7c200]", header: "bg-amber-50", solid: "bg-[#f7c200] text-[#503200]" },
+  MKTECH: { border: "border-l-sky-500", header: "bg-sky-50", solid: "bg-sky-700 text-white" },
+  MNT: { border: "border-l-purple-500", header: "bg-purple-50", solid: "bg-purple-700 text-white" },
+  DPI: { border: "border-l-rose-500", header: "bg-rose-50", solid: "bg-rose-700 text-white" },
+  LBB: { border: "border-l-orange-500", header: "bg-orange-50", solid: "bg-orange-700 text-white" },
+  PIC: { border: "border-l-teal-500", header: "bg-teal-50", solid: "bg-teal-700 text-white" },
+};
+const DEFAULT_TONE = { border: "border-l-indigo-500", header: "bg-indigo-50", solid: "bg-indigo-700 text-white" };
+
+function SlipCard({ item, onClick }: { item: PayrollItem; onClick: () => void }) {
+  const tone = PT_TONES[item.company ?? ""] ?? DEFAULT_TONE;
+  return (
+    <button
+      type="button"
+      data-search-row
+      onClick={onClick}
+      className={`overflow-hidden rounded-2xl border border-l-4 border-slate-200 bg-white text-left shadow-sm transition-shadow hover:shadow-md ${tone.border}`}
+    >
+      <div className={`flex items-center gap-3 px-4 py-3 ${tone.header}`}>
+        <Avatar
+          name={item.name}
+          src={item.avatarUrl}
+          className={`h-10 w-10 shrink-0 rounded-full text-sm font-bold ${tone.solid}`}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-semibold leading-snug text-slate-900">{item.name}</p>
+          <p className="text-xs text-slate-600">NIK {item.nik}</p>
+        </div>
+        <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold ${tone.solid}`}>{item.company ?? "Tanpa PT"}</span>
+      </div>
+      <div className="space-y-2 px-4 py-3">
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+          <div>
+            <p className="text-xs text-slate-500">Diterima</p>
+            <p className="text-xl font-bold tabular-nums text-slate-900">{formatRupiah(item.totalGaji)}</p>
+          </div>
+          <PayrollStatusBadge item={item} />
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-3 border-t border-slate-100 pt-2 text-xs text-slate-600">
+          <span>Masuk {formatWorkDays(item.workDays, item.standardWorkDays)}</span>
+          {item.totalDeductions > 0 && (
+            <span>
+              Potongan <span className="font-semibold tabular-nums text-red-700">−{formatRupiah(item.totalDeductions)}</span>
+            </span>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+}
 
 export default function SlipGajiPage() {
   const { showToast } = useToast();
@@ -55,7 +113,7 @@ export default function SlipGajiPage() {
   }
 
   return (
-    <div className="space-y-6 p-8 max-w-4xl">
+    <div className="max-w-4xl space-y-6 sm:p-8">
       <PageHeader title="Slip Gaji" subtitle="Slip gaji per karyawan per periode" />
 
       <div className="flex flex-wrap gap-3 print:hidden">
@@ -70,16 +128,7 @@ export default function SlipGajiPage() {
       <SearchableList placeholder="Cari nama karyawan, NIK, atau PT…" className="print:hidden">
       <div className="grid sm:grid-cols-2 gap-3">
         {items.map((item) => (
-          <button
-            key={item.nik}
-            data-search-row
-            onClick={() => setSelected(item)}
-            className="rounded-xl border bg-white px-4 py-3 text-left transition-colors hover:border-orange-300 hover:bg-orange-50/50"
-          >
-            <p className="font-medium text-slate-900">{item.name}</p>
-            <p className="text-xs text-slate-400">NIK {item.nik}</p>
-            <p className="text-sm text-slate-500">{item.company} · {formatRupiah(item.totalGaji)}</p>
-          </button>
+          <SlipCard key={item.nik} item={item} onClick={() => setSelected(item)} />
         ))}
       </div>
       </SearchableList>

@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/roles";
 import { formatPeriodLabel } from "@/lib/period";
 import { writeAuditLog } from "@/lib/audit-log";
 import { parseWaived } from "@/lib/payroll";
+import { loadPolicy } from "@/lib/payroll-data";
 import type { Prisma } from "@/generated/prisma/client";
 
 function parsePeriod(year: unknown, month: unknown) {
@@ -61,8 +62,8 @@ export async function PUT(request: NextRequest) {
   if ("workDaysOverride" in body) {
     const v = body.workDaysOverride;
     if (v === null || v === "") data.workDaysOverride = null;
-    else if (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 31) data.workDaysOverride = Number(v);
-    else return NextResponse.json({ error: "Hari masuk harus 0–31" }, { status: 400 });
+    else if (Number.isInteger(Number(v)) && Number(v) >= 0) data.workDaysOverride = Number(v);
+    else return NextResponse.json({ error: "Hari masuk harus angka bulat ≥ 0" }, { status: 400 });
     changes.push(`hari masuk ${data.workDaysOverride ?? "otomatis"}`);
   }
   if ("waived" in body) {
@@ -72,8 +73,14 @@ export async function PUT(request: NextRequest) {
     changes.push(`potongan tidak valid: ${waived.join(", ") || "-"}`);
   }
 
-  const user = await prisma.user.findUnique({ where: { nik: userId }, select: { nik: true, name: true } });
+  const user = await prisma.user.findUnique({ where: { nik: userId }, select: { nik: true, name: true, company: true } });
   if (!user) return NextResponse.json({ error: "Karyawan tidak ditemukan" }, { status: 404 });
+  if (data.workDaysOverride) {
+    const maxDays = (await loadPolicy(user.company))?.standardWorkDays ?? 26;
+    if (Number(data.workDaysOverride) > maxDays) {
+      return NextResponse.json({ error: `Hari masuk harus 0–${maxDays}` }, { status: 400 });
+    }
+  }
 
   let row: Awaited<ReturnType<typeof prisma.payrollAdjustment.upsert>> | null = await prisma.payrollAdjustment.upsert({
     where: { userId_year_month: { userId, ...period } },

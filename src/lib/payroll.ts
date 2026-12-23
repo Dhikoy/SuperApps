@@ -5,7 +5,7 @@ import { isNationalHoliday, toDateKey } from "@/lib/holidays";
 import { resolvePenaltyDeduction, type PenaltyPayrollResult, type PenaltyPayrollState } from "@/lib/penalty";
 import { calcBpjsContribution, type BpjsRates } from "@/lib/bpjs";
 import { calcPph21Monthly } from "@/lib/pph21";
-import { isWorkDay, iterateJakartaDates, jakartaWeekday, rollingRestDays } from "@/lib/workdays";
+import { isWorkDay, iterateJakartaDates, rollingRestDays } from "@/lib/workdays";
 
 /** Biaya transfer gaji (online), ditanggung perusahaan: ditambahkan ke gaji. */
 export const PAYROLL_ADMIN_FEE = 2_500;
@@ -64,10 +64,10 @@ export type PayrollLineItem = {
   meal: { bmcg: boolean; days: number; auto: number; manual: boolean };
   /** Hari kerja standar: 22 untuk 5 hari kerja, 26 untuk 6 hari/shift */
   standardWorkDays: number;
-  /** Hari masuk: otomatis dari presensi, atau diisi manual HR. paidOff = tanggal merah/periode pendek yang tetap dibayar */
+  /** Hari masuk: otomatis dari presensi, atau diisi manual HR. paidOff = tanggal merah/periode pendek yang tetap dibayar (hanya hitungan otomatis) */
   workDays: { auto: number; used: number; manual: boolean; paidOff: number };
   absence: { days: number; dailyRate: number; exempt: boolean; dates: { date: string; status: string }[] };
-  /** Upah harian untuk hari masuk di atas standar (mode DAILY) */
+  /** Upah harian untuk hari masuk di atas standar; hanya payroll lama yang sudah disetujui */
   extraPay: number;
   adminFee: number;
   /** Total sebelum potongan */
@@ -123,15 +123,11 @@ export function countRestDays(
 ) {
   if (policy.workDaysPattern === "MON_FRI") {
     const holidays = policy.useNationalHoliday ? holidayDates : new Set<string>();
-    const off = iterateJakartaDates(period.start, period.end).filter((day) => !isWorkDay(day, "MON_FRI", holidays)).length;
-    return { auto: off, manual: off };
+    return iterateJakartaDates(period.start, period.end).filter((day) => !isWorkDay(day, "MON_FRI", holidays)).length;
   }
   const present = new Set(presentDates.map(toDateKey));
   const first = toDateKey(period.start);
-  return {
-    auto: [...rollingRestDays(period, "MON_SUN", (day) => !present.has(toDateKey(day)))].filter((key) => key >= first).length,
-    manual: iterateJakartaDates(period.start, period.end).filter((day) => jakartaWeekday(day) === 0).length,
-  };
+  return [...rollingRestDays(period, "MON_SUN", (day) => !present.has(toDateKey(day)))].filter((key) => key >= first).length;
 }
 
 export function summarizeAttendance(
@@ -195,7 +191,9 @@ export function buildPayrollLineItem(input: {
   /** Panjang periode cut-off (hari) */
   periodDays: number;
   /** Hari libur di periode ini (lihat countRestDays); null = aturan lama */
-  restDays?: { auto: number; manual: number } | null;
+  restDays?: number | null;
+  /** Baru bergabung di tengah periode: dibayar per hari masuk, libur tidak ikut dibayar */
+  joinedMidPeriod?: boolean;
   policyOverride?: PayrollPolicyConfig | null;
   penalty?: PenaltyPayrollState | null;
   adjustment?: PayrollAdjustmentAmounts | null;
@@ -214,19 +212,21 @@ export function buildPayrollLineItem(input: {
   const hasSalary = Boolean(policy) && input.gajiPokok > 0;
   const gajiPokok = hasSalary ? input.gajiPokok : 0;
 
-  const standard = !hasSalary ? 0 : input.restDays ? policy!.standardWorkDays : legacyStandardWorkDays(policy!, input.periodDays);
+  const legacy = input.restDays == null;
+  const standard = !hasSalary ? 0 : !legacy ? policy!.standardWorkDays : legacyStandardWorkDays(policy!, input.periodDays);
   const manual = saved.workDaysOverride != null;
-  const used = manual ? saved.workDaysOverride! : attendance.hariKerjaAktual;
-  // Hari kerja periode ini kurang dari standar (tanggal merah/periode pendek): masuk penuh tetap dibayar penuh.
+  const days = manual ? saved.workDaysOverride! : attendance.hariKerjaAktual;
+  // Format finance: gaji pokok ÷ 22 (6 hari kerja ÷ 26) × hari masuk, paling banyak 22/26 hari
+  const used = legacy ? days : Math.min(days, standard);
+  // Isian HR dibayar apa adanya. Hitungan otomatis: hari kerja periode ini kurang dari standar (tanggal merah/periode pendek): masuk penuh tetap dibayar penuh.
   // Sebanding hari masuk, supaya karyawan baru/jarang masuk tidak dapat hari gratis.
-  const rest = manual ? input.restDays?.manual : input.restDays?.auto;
-  const gap = standard && rest ? Math.max(0, standard - (input.periodDays - rest)) : 0;
+  const gap =
+    legacy || manual || input.joinedMidPeriod ? 0 : Math.max(0, standard - (input.periodDays - input.restDays!));
   const paidOff = Math.max(0, Math.min(standard - used, Math.round((gap * used) / (standard - gap || 1))));
   const dailyRate = standard ? gajiPokok / standard : 0;
   const missingDays = Math.max(0, standard - used - paidOff);
   const workDays = { auto: attendance.hariKerjaAktual, used, manual, paidOff };
-  // Upah harian (6 hari/shift) tetap dibayar untuk hari masuk di atas standar
-  const extraPay = policy?.calculationMode === "DAILY" ? Math.round(dailyRate * Math.max(0, used - standard)) : 0;
+  const extraPay = legacy && policy?.calculationMode === "DAILY" ? Math.round(dailyRate * Math.max(0, used - standard)) : 0;
 
   // Payroll yang sudah disetujui memakai tanda BMCG saat disetujui, bukan tanda karyawan sekarang
   const bmcg = hasSalary && Boolean(saved.approvedTotal != null ? saved.bmcgMeal : input.bmcgMeal);
@@ -244,7 +244,6 @@ export function buildPayrollLineItem(input: {
   const overtime = hasSalary
     ? calcOvertimePay(gajiPokok, { ...policy!, salaryDivisor: OVERTIME_DIVISOR }, input.overtimes)
     : { totalHours: 0, weekdayHours: 0, holidayHours: 0, tunjanganLembur: 0 };
-  const adminFee = hasSalary ? PAYROLL_ADMIN_FEE : 0;
 
   const deductions: PayrollDeduction[] = [];
   const add = (key: DeductionKey, label: string, amount: number, detail: string | null = null) => {
@@ -273,8 +272,11 @@ export function buildPayrollLineItem(input: {
   add("penalty", "Potongan penalti", penalty.amount, penalty.slipLabel);
   add("manual", "Potongan lain", adjustment.deduction, adjustment.note);
 
-  const grossPay = gajiPokok + extraPay + overtime.tunjanganLembur + adjustment.allowance + adjustment.mealAllowance + adminFee;
+  const earnings = gajiPokok + extraPay + overtime.tunjanganLembur + adjustment.allowance + adjustment.mealAllowance;
   const totalDeductions = deductions.filter((d) => !d.waived).reduce((sum, d) => sum + d.amount, 0);
+  // Tidak ada gaji yang ditransfer = tidak ada biaya transfer
+  const adminFee = hasSalary && (legacy || earnings > totalDeductions) ? PAYROLL_ADMIN_FEE : 0;
+  const grossPay = earnings + adminFee;
   const totalGaji = Math.round(grossPay - totalDeductions);
 
   const approval: PayrollApproval =
@@ -287,7 +289,7 @@ export function buildPayrollLineItem(input: {
         };
 
   // Payroll yang disetujui dengan aturan lama tetap memakai hitungan lamanya
-  if (approval.status === "CHANGED" && input.restDays) {
+  if (approval.status === "CHANGED" && !legacy) {
     const before = buildPayrollLineItem({ ...input, restDays: null });
     if (before.approval.status === "APPROVED") return before;
   }

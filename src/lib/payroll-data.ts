@@ -5,6 +5,7 @@ import { getPeriodRange } from "@/lib/period";
 import { loadPenaltyPayrollMap } from "@/lib/penalty-store";
 import { startOfWeek } from "@/lib/workdays";
 import { toDateKey } from "@/lib/holidays";
+import { avatarUrl } from "@/lib/avatar";
 
 export type PolicyResolver = (company: string | null | undefined) => PayrollPolicyConfig | null;
 
@@ -44,9 +45,11 @@ export async function loadPayrollItems(
       name: true,
       userId: true,
       company: true,
+      joinDate: true,
       payrollNoAbsenceCut: true,
       attendanceExempt: true,
       bmcgMeal: true,
+      avatarPath: true,
       // Dari awal minggu untuk menghitung libur mingguan; yang dibayar tetap hanya hari dalam periode
       attendances: { where: { date: { gte: startOfWeek(start), lte: end } }, select: { status: true, date: true } },
       overtimes: {
@@ -88,6 +91,7 @@ export async function loadPayrollItems(
         overtimes: u.overtimes,
         periodDays,
         restDays: policy && countRestDays({ start, end }, policy, present.map((a) => a.date), holidayDates),
+        joinedMidPeriod: Boolean(u.joinDate && toDateKey(u.joinDate) > toDateKey(start)),
         policyOverride: policy,
         penalty: penaltyMap.get(u.nik) ?? null,
         adjustment: adjustmentMap.get(u.nik) ?? null,
@@ -99,6 +103,7 @@ export async function loadPayrollItems(
       }),
       bpjsRates: u.bpjsEnrollment,
       attendanceExempt: u.attendanceExempt,
+      avatarUrl: avatarUrl(u.avatarPath),
       /** Tanda BMCG karyawan sekarang; bisa beda dari meal.bmcg bila payroll sudah disetujui */
       bmcgMeal: u.bmcgMeal,
       leaves: u.leaveRequests.map((l) => ({

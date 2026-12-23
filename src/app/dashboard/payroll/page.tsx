@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { MONTHS_ID } from "@/lib/period";
 import { formatRupiah, formatWorkDays } from "@/lib/payroll-policy";
 import { CompanySelect } from "@/components/CompanySelect";
+import { PayrollStatusBadge } from "@/components/PayrollStatusBadge";
 import { AccountSelect } from "@/components/accounting/AccountSelect";
 import { DEFAULT_ACCOUNTS } from "@/lib/accounting/constants";
 import { RupiahInput } from "@/components/RupiahInput";
@@ -46,21 +47,6 @@ const EMPTY_TOTALS = { grossPay: 0, totalDeductions: 0, totalGaji: 0, approved: 
 type Employee = { nik: string; name: string; company: string | null };
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
-
-function StatusBadge({ item }: { item: PayrollItem }) {
-  if (item.gajiPokok <= 0) return <span className="text-xs text-slate-400">Gaji pokok belum di-set</span>;
-  const map = {
-    APPROVED: ["bg-emerald-50 text-emerald-700 ring-emerald-200", "Disetujui"],
-    CHANGED: ["bg-amber-50 text-amber-700 ring-amber-200", "Berubah sejak disetujui"],
-    PENDING: ["bg-slate-100 text-slate-600 ring-slate-200", "Belum disetujui"],
-  } as const;
-  const [cls, label] = map[item.approval.status];
-  return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${cls}`} title={item.approval.by ? `oleh ${item.approval.by}` : undefined}>
-      {label}
-    </span>
-  );
-}
 
 export default function PayrollPage() {
   const now = new Date();
@@ -431,7 +417,7 @@ export default function PayrollPage() {
                         {item.totalDeductions ? `−${formatRupiah(item.totalDeductions)}` : "-"}
                       </td>
                       <td className="px-5 py-3 text-right font-bold text-blue-600">{formatRupiah(item.totalGaji)}</td>
-                      <td className="px-5 py-3"><StatusBadge item={item} /></td>
+                      <td className="px-5 py-3"><PayrollStatusBadge item={item} /></td>
                       <td className="px-5 py-3 text-right">
                         <button
                           type="button"
@@ -606,7 +592,7 @@ function PayrollDetail({
             <input
               type="number"
               min={0}
-              max={31}
+              max={item.policy?.standardWorkDays ?? 26}
               value={adjForm.workDays}
               placeholder={String(item.workDays.auto)}
               onChange={(e) => setAdjForm({ ...adjForm, workDays: e.target.value })}
@@ -651,7 +637,7 @@ function PayrollDetail({
         {item.gajiPokok > 0 && (
           <div className="mt-4 border-t pt-3">
             <div className="mb-2 flex items-center gap-2 text-xs text-slate-600">
-              <StatusBadge item={item} />
+              <PayrollStatusBadge item={item} />
               {item.approval.by && item.approval.at && (
                 <span>oleh {item.approval.by}, {new Date(item.approval.at).toLocaleString("id-ID")}</span>
               )}
