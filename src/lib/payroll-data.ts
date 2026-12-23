@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { getDefaultPolicy, policyFromRecord, type PayrollPolicyConfig } from "@/lib/payroll-policy";
-import { buildPayrollLineItem, parseWaived, type PayrollAdjustmentAmounts } from "@/lib/payroll";
+import { buildPayrollLineItem, countRestDays, parseWaived, type PayrollAdjustmentAmounts } from "@/lib/payroll";
 import { getPeriodRange } from "@/lib/period";
 import { loadPenaltyPayrollMap } from "@/lib/penalty-store";
+import { startOfWeek } from "@/lib/workdays";
 
 export type PolicyResolver = (company: string | null | undefined) => PayrollPolicyConfig | null;
 
@@ -44,7 +45,9 @@ export async function loadPayrollItems(
       company: true,
       payrollNoAbsenceCut: true,
       attendanceExempt: true,
-      attendances: { where: { date: { gte: start, lte: end } }, select: { status: true, date: true } },
+      bmcgMeal: true,
+      // Dari awal minggu untuk menghitung libur mingguan; yang dibayar tetap hanya hari dalam periode
+      attendances: { where: { date: { gte: startOfWeek(start), lte: end } }, select: { status: true, date: true } },
       overtimes: {
         where: { date: { gte: start, lte: end }, approvalStatus: "APPROVED" },
         select: { hours: true, type: true },
@@ -68,33 +71,41 @@ export async function loadPayrollItems(
     loadPenaltyPayrollMap(year, month),
   ]);
 
-  return users.map((u) => ({
-    ...buildPayrollLineItem({
-      nik: u.nik,
-      name: u.name,
-      userId: u.userId,
-      company: u.company,
-      gajiPokok: u.salaries[0]?.gajiPokok ?? 0,
-      attendances: u.attendances,
-      overtimes: u.overtimes,
-      periodDays,
-      policyOverride: resolvePolicy(u.company),
-      penalty: penaltyMap.get(u.nik) ?? null,
-      adjustment: adjustmentMap.get(u.nik) ?? null,
-      // Bebas absen = tidak ada kewajiban hadir, jadi tidak ada potongan tidak masuk
-      noAbsenceCut: u.payrollNoAbsenceCut || u.attendanceExempt,
-      bpjs: u.bpjsEnrollment,
-      ptkpStatus: u.pph21Profile?.ptkpStatus ?? null,
-    }),
-    bpjsRates: u.bpjsEnrollment,
-    attendanceExempt: u.attendanceExempt,
-    leaves: u.leaveRequests.map((l) => ({
-      leaveType: l.leaveType,
-      start: l.startDate.toISOString(),
-      end: l.endDate.toISOString(),
-      doctorNote: l.documentAttachment ? "uploaded" : l.documentViaHrd ? "via-hrd" : null,
-    })),
-  }));
+  return users.map((u) => {
+    const policy = resolvePolicy(u.company);
+    const present = u.attendances.filter((a) => a.status === "HADIR" || a.status === "TERLAMBAT");
+    return {
+      ...buildPayrollLineItem({
+        nik: u.nik,
+        name: u.name,
+        userId: u.userId,
+        company: u.company,
+        gajiPokok: u.salaries[0]?.gajiPokok ?? 0,
+        attendances: u.attendances.filter((a) => a.date >= start),
+        overtimes: u.overtimes,
+        periodDays,
+        restDays: policy?.workDaysPattern === "MON_SUN" ? countRestDays({ start, end }, present.map((a) => a.date)) : null,
+        policyOverride: policy,
+        penalty: penaltyMap.get(u.nik) ?? null,
+        adjustment: adjustmentMap.get(u.nik) ?? null,
+        // Bebas absen = tidak ada kewajiban hadir, jadi tidak ada potongan tidak masuk
+        noAbsenceCut: u.payrollNoAbsenceCut || u.attendanceExempt,
+        bmcgMeal: u.bmcgMeal,
+        bpjs: u.bpjsEnrollment,
+        ptkpStatus: u.pph21Profile?.ptkpStatus ?? null,
+      }),
+      bpjsRates: u.bpjsEnrollment,
+      attendanceExempt: u.attendanceExempt,
+      /** Tanda BMCG karyawan sekarang; bisa beda dari meal.bmcg bila payroll sudah disetujui */
+      bmcgMeal: u.bmcgMeal,
+      leaves: u.leaveRequests.map((l) => ({
+        leaveType: l.leaveType,
+        start: l.startDate.toISOString(),
+        end: l.endDate.toISOString(),
+        doctorNote: l.documentAttachment ? "uploaded" : l.documentViaHrd ? "via-hrd" : null,
+      })),
+    };
+  });
 }
 
 /** Line item payroll satu karyawan (slip web/Telegram). */
@@ -124,6 +135,7 @@ export async function loadPayrollAdjustmentMap(
         approvedTotal: row.approvedTotal,
         approvedBy: row.approvedBy,
         approvedAt: row.approvedAt?.toISOString() ?? null,
+        bmcgMeal: row.bmcgMeal,
       },
     ])
   );

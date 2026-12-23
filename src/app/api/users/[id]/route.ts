@@ -20,6 +20,13 @@ const BASE_USER_SELECT = {
   ...USER_PROFILE_SELECT,
   flexibleAttendance: true,
   attendanceExempt: true,
+  bmcgMeal: true,
+} as const;
+
+/** Tanda yang diatur HR di Master Karyawan: [aksi audit, keterangan aktif, keterangan nonaktif] */
+const HR_FLAGS = {
+  attendanceExempt: ["UPDATE_ATTENDANCE_EXEMPT", "bebas absen", "wajib absen"],
+  bmcgMeal: ["UPDATE_BMCG_MEAL", "dapat uang makan BMCG", "tidak dapat uang makan BMCG"],
 } as const;
 
 export async function PATCH(request: NextRequest, { params }: Params) {
@@ -114,22 +121,24 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     data.flexibleAttendance = Boolean(body.flexibleAttendance);
   }
 
-  if (body.attendanceExempt !== undefined) {
+  for (const flag of ["attendanceExempt", "bmcgMeal"] as const) {
+    if (body[flag] === undefined) continue;
     if (!canSetAttendanceExempt(session.role)) {
-      return NextResponse.json({ error: "Hanya Super Admin / HR yang bisa menandai bebas absen" }, { status: 403 });
+      return NextResponse.json({ error: "Hanya Super Admin / HR yang bisa mengubah tanda ini" }, { status: 403 });
     }
-    if (typeof body.attendanceExempt !== "boolean") {
-      return NextResponse.json({ error: "attendanceExempt harus true/false" }, { status: 400 });
+    if (typeof body[flag] !== "boolean") {
+      return NextResponse.json({ error: `${flag} harus true/false` }, { status: 400 });
     }
-    data.attendanceExempt = body.attendanceExempt;
-    if (body.attendanceExempt !== target.attendanceExempt) {
+    data[flag] = body[flag];
+    if (body[flag] !== target[flag]) {
+      const [action, on, off] = HR_FLAGS[flag];
       await writeAuditLog({
         actorId: session.nik,
         actorName: session.name,
-        action: "UPDATE_ATTENDANCE_EXEMPT",
+        action,
         entity: "User",
         entityId: nik,
-        details: `${target.name}: ${body.attendanceExempt ? "bebas absen" : "wajib absen"}`,
+        details: `${target.name}: ${body[flag] ? on : off}`,
       });
     }
   }

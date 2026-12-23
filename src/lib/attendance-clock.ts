@@ -3,6 +3,7 @@ import { resolveAttendanceStatus } from "@/lib/attendance-time";
 import { findNearestOffice, isWithinAnyOffice } from "@/lib/geo";
 import {
   hasApprovedBusinessTripToday,
+  hasCrossOfficeToday,
   resolveGeoOfficesForUser,
   resolvePresensiForUser,
   standardClockInFromConfig,
@@ -23,6 +24,11 @@ type ClockInput = {
   selfieImage: string;
   jamKerjaId?: string | null;
 };
+
+/** Boleh presensi dari mana saja: lintas kantor (tetap / khusus hari ini) atau bebas absen */
+async function hasFreeLocation(user: { nik: string; flexibleAttendance: boolean; attendanceExempt: boolean }) {
+  return user.flexibleAttendance || user.attendanceExempt || (await hasCrossOfficeToday(user.nik));
+}
 
 export async function performClockIn(input: ClockInput): Promise<ClockResult> {
   const { userNik, userId, latitude, longitude, selfieImage, jamKerjaId } = input;
@@ -49,8 +55,7 @@ export async function performClockIn(input: ClockInput): Promise<ClockResult> {
   const presensi = await resolvePresensiForUser(user);
   const geoOffices = await resolveGeoOfficesForUser(user);
   const onBusinessTrip = await hasApprovedBusinessTripToday(userNik);
-  // Karyawan bebas absen boleh clock in dari mana saja (opsional, tidak pernah terlambat)
-  const flexibleGeo = user.flexibleAttendance || user.attendanceExempt;
+  const flexibleGeo = await hasFreeLocation(user);
 
   if (geoOffices.length === 0 && !onBusinessTrip && !flexibleGeo) {
     return { ok: false, error: "Lokasi kantor belum dikonfigurasi. Hubungi HRD.", status: 503 };
@@ -67,7 +72,7 @@ export async function performClockIn(input: ClockInput): Promise<ClockResult> {
     const officeLabel = nearest?.office.name ?? presensi.office?.name ?? user.company;
     return {
       ok: false,
-      error: `Anda di luar radius semua kantor (~${dist}m dari ${officeLabel}). Pastikan GPS aktif atau ajukan perjalanan dinas.`,
+      error: `Anda di luar radius semua kantor (~${dist}m dari ${officeLabel}). Pastikan GPS aktif, minta HR membuka lintas kantor hari ini, atau ajukan perjalanan dinas untuk luar kota.`,
       status: 400,
     };
   }
@@ -144,7 +149,7 @@ export async function performClockOut(input: Omit<ClockInput, "jamKerjaId">): Pr
 
   const geoOffices = await resolveGeoOfficesForUser(user);
   const onBusinessTrip = await hasApprovedBusinessTripToday(userNik);
-  const flexibleGeo = user.flexibleAttendance;
+  const flexibleGeo = await hasFreeLocation(user);
 
   if (geoOffices.length === 0 && !onBusinessTrip && !flexibleGeo) {
     return { ok: false, error: "Lokasi kantor belum dikonfigurasi. Hubungi HRD.", status: 503 };
@@ -161,7 +166,7 @@ export async function performClockOut(input: Omit<ClockInput, "jamKerjaId">): Pr
     const officeLabel = nearest?.office.name ?? user.company;
     return {
       ok: false,
-      error: `Anda di luar radius semua kantor (~${dist}m dari ${officeLabel}). Pastikan GPS aktif atau ajukan perjalanan dinas.`,
+      error: `Anda di luar radius semua kantor (~${dist}m dari ${officeLabel}). Pastikan GPS aktif, minta HR membuka lintas kantor hari ini, atau ajukan perjalanan dinas untuk luar kota.`,
       status: 400,
     };
   }

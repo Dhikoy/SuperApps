@@ -35,3 +35,30 @@ export function isWorkDay(
   const wd = jakartaWeekday(date);
   return wd >= 1 && wd <= 5;
 }
+
+/** Senin 00:00 WIB dari minggu tanggal ini */
+export function startOfWeek(date: Date): Date {
+  const day = getJakartaTodayStart(date);
+  return new Date(day.getTime() - ((jakartaWeekday(day) + 6) % 7) * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * Libur bergilir PT shift (MON_SUN, 6 hari kerja): hari pertama tanpa absen tiap minggu
+ * Senin–Minggu dihitung libur, sisanya alpha. PT MON_FRI tidak punya libur bergilir.
+ */
+export function rollingRestDays(
+  period: { start: Date; end: Date },
+  pattern: "MON_FRI" | "MON_SUN",
+  isMissing: (day: Date) => boolean
+): Set<string> {
+  const rest = new Set<string>();
+  if (pattern !== "MON_SUN") return rest;
+  let restedWeek: number | null = null;
+  for (const day of iterateJakartaDates(startOfWeek(period.start), period.end)) {
+    const week = startOfWeek(day).getTime();
+    if (week === restedWeek || !isMissing(day)) continue;
+    rest.add(toDateKey(day));
+    restedWeek = week;
+  }
+  return rest;
+}

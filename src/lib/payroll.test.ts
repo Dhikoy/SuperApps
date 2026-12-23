@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeAttendance, buildPayrollLineItem, standardWorkDaysFor, PAYROLL_ADMIN_FEE } from "@/lib/payroll";
+import { summarizeAttendance, buildPayrollLineItem, countRestDays, standardWorkDaysFor, PAYROLL_ADMIN_FEE } from "@/lib/payroll";
 import { getDefaultPolicy } from "@/lib/payroll-policy";
 import { timeToMinutes, resolveAttendanceStatus } from "@/lib/attendance-time";
 
@@ -66,6 +66,77 @@ describe("payroll", () => {
     const item = buildPayrollLineItem({ ...base, company: "LBB", gajiPokok: 2_600_000, attendances: hadir(28) });
     expect(item.extraPay).toBe(200_000);
     expect(item.totalGaji).toBe(2_800_000 + PAYROLL_ADMIN_FEE);
+  });
+
+  it("uang makan BMCG: 400rb per 26 hari, dipotong per hari tidak masuk", () => {
+    const input = { ...base, company: "LBB", gajiPokok: 2_600_000, bmcgMeal: true };
+    const meal = (extra: object) => buildPayrollLineItem({ ...input, attendances: hadir(26), ...extra });
+    const adj = { allowance: 0, mealAllowance: 0, deduction: 0, note: null };
+
+    expect(meal({}).adjustment.mealAllowance).toBe(400_000);
+    expect(meal({}).totalGaji).toBe(3_000_000 + PAYROLL_ADMIN_FEE);
+    expect(meal({ attendances: hadir(25) }).adjustment.mealAllowance).toBe(384_615);
+    expect(meal({ attendances: [] }).adjustment.mealAllowance).toBe(0);
+    expect(meal({ attendances: hadir(28) }).adjustment.mealAllowance).toBe(400_000);
+    expect(meal({ bmcgMeal: false }).adjustment.mealAllowance).toBe(0);
+    expect(meal({ attendances: hadir(20), noAbsenceCut: true }).adjustment.mealAllowance).toBe(400_000);
+    // Isian manual HR menggantikan hitungan otomatis
+    expect(meal({ adjustment: { ...adj, mealAllowance: 250_000 } }).adjustment.mealAllowance).toBe(250_000);
+  });
+
+  describe("6 hari kerja, periode pendek (26 Feb – 25 Mar 2027, 28 hari)", () => {
+    const at = (day: string) => new Date(`${day}T00:00:00+07:00`);
+    const period = { start: at("2027-02-26"), end: at("2027-03-25") };
+    // Senin 22 Feb – Kamis 25 Mar; libur tiap Rabu
+    const days = Array.from({ length: 32 }, (_, i) => new Date(at("2027-02-22").getTime() + i * 86_400_000));
+    const shift = (off: number[]) => days.filter((d) => !off.includes(d.getTime()));
+    const wednesdays = ["2027-02-24", "2027-03-03", "2027-03-10", "2027-03-17", "2027-03-24"].map((d) => at(d).getTime());
+    const pay = (present: Date[], extra: object = {}) =>
+      buildPayrollLineItem({
+        ...base, periodDays: 28, company: "LBB", gajiPokok: 2_600_000, bmcgMeal: true,
+        attendances: present.filter((d) => d >= period.start).map((date) => ({ status: "HADIR", date })),
+        restDays: countRestDays(period, present),
+        ...extra,
+      });
+    const adj = { allowance: 0, mealAllowance: 0, deduction: 0, note: null };
+
+    it("masuk penuh dibayar penuh, bolos sehari dipotong 1/26", () => {
+      const full = pay(shift(wednesdays));
+      expect([full.workDays.used, full.standardWorkDays, full.meal.days, full.meal.of]).toEqual([24, 24, 24, 24]);
+      expect(full.totalGaji).toBe(3_000_000 + PAYROLL_ADMIN_FEE);
+
+      const absent = pay(shift([...wednesdays, at("2027-03-12").getTime()]));
+      expect(absent.deductions[0]).toMatchObject({ key: "absence", amount: 100_000 });
+      expect(absent.adjustment.mealAllowance).toBe(384_615);
+    });
+
+    it("tidak masuk sama sekali atau baru bergabung tidak dapat hari gratis", () => {
+      expect(pay([]).totalGaji).toBe(PAYROLL_ADMIN_FEE);
+      expect(pay(days.slice(-5)).totalGaji).toBe(500_000 + 76_923 + PAYROLL_ADMIN_FEE);
+    });
+
+    it("isian manual HR mengikuti jumlah Minggu di periode", () => {
+      expect(pay([], { adjustment: { ...adj, workDaysOverride: 24 } }).totalDeductions).toBe(0);
+      expect(pay([], { adjustment: { ...adj, workDaysOverride: 26 } }).extraPay).toBe(0);
+    });
+
+    it("payroll yang sudah disetujui dengan hitungan lama tidak berubah", () => {
+      const old = pay(shift(wednesdays), { restDays: null }).totalGaji;
+      const item = pay(shift(wednesdays), { adjustment: { ...adj, approvedTotal: old, bmcgMeal: true } });
+      expect([item.approval.status, item.totalGaji]).toEqual(["APPROVED", old]);
+    });
+  });
+
+  it("payroll yang sudah disetujui tidak ikut berubah saat tanda BMCG diganti", () => {
+    const adj = { allowance: 0, mealAllowance: 0, deduction: 0, note: null };
+    const input = { ...base, company: "LBB", gajiPokok: 2_600_000, attendances: hadir(26) };
+    const before = buildPayrollLineItem(input).totalGaji;
+    const marked = buildPayrollLineItem({ ...input, bmcgMeal: true, adjustment: { ...adj, approvedTotal: before, bmcgMeal: false } });
+    expect(marked.approval.status).toBe("APPROVED");
+
+    const withMeal = buildPayrollLineItem({ ...input, bmcgMeal: true }).totalGaji;
+    const unmarked = buildPayrollLineItem({ ...input, bmcgMeal: false, adjustment: { ...adj, approvedTotal: withMeal, bmcgMeal: true } });
+    expect(unmarked.approval.status).toBe("APPROVED");
   });
 
   it("approval: pending, approved, changed", () => {

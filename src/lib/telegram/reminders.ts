@@ -51,14 +51,11 @@ export async function runTelegramAttendanceReminders() {
     prisma.payrollPolicy.findMany({ select: { company: true, workDaysPattern: true } }),
   ]);
   const holidayKeys = new Set(holidays.map((h) => toDateKey(h.date)));
-  const isWorkDayFor = (company: string | null) =>
-    isWorkDay(
-      today,
-      (policies.find((p) => p.company === company)?.workDaysPattern ??
-        (company ? getDefaultPolicy(company)?.workDaysPattern : null) ??
-        "MON_FRI") as "MON_FRI" | "MON_SUN",
-      holidayKeys
-    );
+  const patternFor = (company: string | null) =>
+    (policies.find((p) => p.company === company)?.workDaysPattern ??
+      (company ? getDefaultPolicy(company)?.workDaysPattern : null) ??
+      "MON_FRI") as "MON_FRI" | "MON_SUN";
+  const isWorkDayFor = (company: string | null) => isWorkDay(today, patternFor(company), holidayKeys);
 
   let sent = 0;
 
@@ -122,12 +119,14 @@ export async function runTelegramAttendanceReminders() {
     // Late / belum clock-in setelah toleransi
     if (!attendance && nowMin >= lateMin && nowMin < lateMin + 2) {
       if (!(await alreadySent(user.nik, "late"))) {
-        await tg(`⚠️ Anda belum clock in dan sudah melewati toleransi telat (${LATE_TOLERANCE_MINUTES} menit setelah ${clockIn}).\nSegera /clockin atau absen di web.`
+        // Jadwal libur bergilir tidak tercatat di sistem, jadi karyawan yang libur diminta mengabaikan
+        const restNote = patternFor(user.company) === "MON_SUN" ? " Abaikan bila hari ini jadwal libur Anda." : "";
+        await tg(`⚠️ Anda belum clock in dan sudah melewati toleransi telat (${LATE_TOLERANCE_MINUTES} menit setelah ${clockIn}).\nSegera /clockin atau absen di web.${restNote}`
         );
         if (isWorkDayFor(user.company)) {
           await sendPush([user.nik], {
             title: "Anda belum clock in",
-            body: `Sudah lewat jam masuk (${clockIn}) + toleransi ${LATE_TOLERANCE_MINUTES} menit. Segera absen.`,
+            body: `Sudah lewat jam masuk (${clockIn}) + toleransi ${LATE_TOLERANCE_MINUTES} menit. Segera absen.${restNote}`,
             url: "/dashboard/presensi/clock-in",
           });
         }

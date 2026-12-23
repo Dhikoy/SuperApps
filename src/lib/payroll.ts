@@ -5,11 +5,14 @@ import { isNationalHoliday, toDateKey } from "@/lib/holidays";
 import { resolvePenaltyDeduction, type PenaltyPayrollResult, type PenaltyPayrollState } from "@/lib/penalty";
 import { calcBpjsContribution, type BpjsRates } from "@/lib/bpjs";
 import { calcPph21Monthly } from "@/lib/pph21";
+import { iterateJakartaDates, jakartaWeekday, rollingRestDays } from "@/lib/workdays";
 
 /** Biaya transfer gaji (online), ditanggung perusahaan: ditambahkan ke gaji. */
 export const PAYROLL_ADMIN_FEE = 2_500;
 /** Tarif lembur per jam = gaji pokok ÷ 173 (semua PT, sesuai format HR). */
 const OVERTIME_DIVISOR = 173;
+/** Uang makan karyawan BMCG: Rp400.000 untuk 26 hari masuk, dibayar per hari masuk. */
+export const BMCG_MEAL = { amount: 400_000, days: 26 };
 
 export const DEDUCTION_KEYS = ["absence", "bpjsKes", "bpjsTk", "pph21", "penalty", "manual"] as const;
 export type DeductionKey = (typeof DEDUCTION_KEYS)[number];
@@ -55,8 +58,11 @@ export type PayrollLineItem = {
   tarifDasar: number;
   gajiPeriod: number;
   penalty: PenaltyPayrollResult;
+  /** mealAllowance di sini sudah termasuk uang makan BMCG otomatis (lihat `meal`) */
   adjustment: PayrollAdjustmentAmounts;
-  /** Hari kerja standar periode ini (21/22 untuk 5 hari kerja, 26 untuk 6 hari/shift) */
+  /** Uang makan BMCG: `auto` dipakai kecuali HR mengisi nominal manual */
+  meal: { bmcg: boolean; days: number; of: number; auto: number; manual: boolean };
+  /** Hari kerja standar periode ini (21/22 untuk 5 hari kerja, 26 atau kurang untuk 6 hari/shift) */
   standardWorkDays: number;
   /** Hari masuk: otomatis dari presensi, atau diisi manual HR */
   workDays: { auto: number; used: number; manual: boolean };
@@ -85,6 +91,7 @@ export type PayrollAdjustmentAmounts = {
   approvedTotal?: number | null;
   approvedBy?: string | null;
   approvedAt?: string | null;
+  bmcgMeal?: boolean;
 };
 
 export const EMPTY_ADJUSTMENT: PayrollAdjustmentAmounts = {
@@ -106,6 +113,19 @@ export function standardWorkDaysFor(policy: PayrollPolicyConfig, periodDays: num
   if (policy.workDaysPattern !== "MON_FRI") return policy.standardWorkDays;
   // shortcut: periode Februari (28/29 hari) dihitung 20 hari, sampai HR menetapkan aturannya
   return periodDays >= 31 ? 22 : periodDays === 30 ? 21 : 20;
+}
+
+/**
+ * Libur mingguan PT 6 hari kerja dalam satu periode. `presentDates` mulai dari Senin minggu pertama,
+ * supaya libur yang sudah diambil sebelum periode dimulai tidak dihitung lagi.
+ */
+export function countRestDays(period: { start: Date; end: Date }, presentDates: Date[]) {
+  const present = new Set(presentDates.map(toDateKey));
+  const first = toDateKey(period.start);
+  return {
+    taken: [...rollingRestDays(period, "MON_SUN", (day) => !present.has(toDateKey(day)))].filter((key) => key >= first).length,
+    sundays: iterateJakartaDates(period.start, period.end).filter((day) => jakartaWeekday(day) === 0).length,
+  };
 }
 
 export function summarizeAttendance(
@@ -168,29 +188,48 @@ export function buildPayrollLineItem(input: {
   overtimes: { hours: number; type: OvertimeType }[];
   /** Panjang periode cut-off (hari), menentukan 21/22 hari kerja */
   periodDays: number;
+  /** Khusus 6 hari kerja: libur mingguan di periode ini (lihat countRestDays) */
+  restDays?: { taken: number; sundays: number } | null;
   policyOverride?: PayrollPolicyConfig | null;
   penalty?: PenaltyPayrollState | null;
   adjustment?: PayrollAdjustmentAmounts | null;
   /** HR memilih karyawan ini tidak dipotong karena hari tidak masuk */
   noAbsenceCut?: boolean;
+  /** Ditandai HR kerja di BMCG: uang makan otomatis */
+  bmcgMeal?: boolean;
   bpjs?: (BpjsRates & { bpjsKes: string | null; bpjsTk: string | null }) | null;
   ptkpStatus?: string | null;
 }): PayrollLineItem {
   const policy = input.policyOverride ?? getDefaultPolicy(input.company);
   const attendance = summarizeAttendance(input.attendances);
   const penalty = resolvePenaltyDeduction(input.penalty);
-  const adjustment = input.adjustment ?? EMPTY_ADJUSTMENT;
-  const waived = new Set(adjustment.waived ?? []);
+  const saved = input.adjustment ?? EMPTY_ADJUSTMENT;
+  const waived = new Set(saved.waived ?? []);
   const hasSalary = Boolean(policy) && input.gajiPokok > 0;
   const gajiPokok = hasSalary ? input.gajiPokok : 0;
 
-  const standard = hasSalary ? standardWorkDaysFor(policy!, input.periodDays) : 0;
-  const manual = adjustment.workDaysOverride != null;
-  const used = manual ? adjustment.workDaysOverride! : attendance.hariKerjaAktual;
-  const dailyRate = standard ? gajiPokok / standard : 0;
+  const fullDays = hasSalary ? standardWorkDaysFor(policy!, input.periodDays) : 0;
+  const manual = saved.workDaysOverride != null;
+  const used = manual ? saved.workDaysOverride! : attendance.hariKerjaAktual;
+  // Periode pendek (hari kerja < 26 setelah libur mingguan): masuk penuh tetap dibayar 26 hari.
+  // Sebanding hari masuk, supaya karyawan baru/jarang masuk tidak dapat hari gratis.
+  const rest = manual ? input.restDays?.sundays : input.restDays?.taken;
+  const gap = fullDays && rest ? Math.max(0, fullDays - (input.periodDays - rest)) : 0;
+  const shortDays = Math.round(gap * Math.min(1, used / (fullDays - gap || 1)));
+  const standard = fullDays - shortDays;
+  const dailyRate = fullDays ? gajiPokok / fullDays : 0;
   const missingDays = Math.max(0, standard - used);
   // Upah harian (6 hari/shift) tetap dibayar untuk hari masuk di atas standar
-  const extraPay = policy?.calculationMode === "DAILY" ? Math.round(dailyRate * Math.max(0, used - standard)) : 0;
+  const extraPay = policy?.calculationMode === "DAILY" ? Math.round(dailyRate * Math.max(0, used - fullDays)) : 0;
+
+  // Payroll yang sudah disetujui memakai tanda BMCG saat disetujui, bukan tanda karyawan sekarang
+  const bmcg = hasSalary && Boolean(saved.approvedTotal != null ? saved.bmcgMeal : input.bmcgMeal);
+  // Tidak dipotong absen (atau potongannya dibatalkan HR) = uang makan juga penuh
+  const mealDays = input.noAbsenceCut || waived.has("absence") ? BMCG_MEAL.days : Math.min(used + shortDays, BMCG_MEAL.days);
+  const autoMeal = bmcg ? Math.round((BMCG_MEAL.amount / BMCG_MEAL.days) * mealDays) : 0;
+  const manualMeal = saved.mealAllowance > 0;
+  const adjustment = manualMeal ? saved : { ...saved, mealAllowance: autoMeal };
+
   const absenceDates = input.attendances
     .filter((a) => a.date && (a.status === "IZIN" || a.status === "ALPHA"))
     .map((a) => ({ date: toDateKey(a.date!), status: a.status }))
@@ -241,6 +280,12 @@ export function buildPayrollLineItem(input: {
           at: adjustment.approvedAt ?? null,
         };
 
+  // Payroll yang disetujui sebelum ada aturan periode pendek tetap memakai hitungan lamanya
+  if (approval.status === "CHANGED" && input.restDays) {
+    const before = buildPayrollLineItem({ ...input, restDays: null });
+    if (before.approval.status === "APPROVED") return before;
+  }
+
   return {
     nik: input.nik,
     name: input.name,
@@ -254,6 +299,7 @@ export function buildPayrollLineItem(input: {
     gajiPeriod,
     penalty,
     adjustment,
+    meal: { bmcg, days: mealDays - shortDays, of: BMCG_MEAL.days - shortDays, auto: autoMeal, manual: manualMeal },
     standardWorkDays: standard,
     workDays: { auto: attendance.hariKerjaAktual, used, manual },
     absence: { days: missingDays, dailyRate: Math.round(dailyRate), exempt: Boolean(input.noAbsenceCut), dates: absenceDates },

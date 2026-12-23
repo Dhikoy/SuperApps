@@ -138,6 +138,15 @@ export async function hasApprovedBusinessTripToday(userNik: string, now = new Da
   return !!trip;
 }
 
+/** HR mengizinkan karyawan ini presensi dari mana saja khusus hari ini */
+export async function hasCrossOfficeToday(userNik: string, now = new Date()): Promise<boolean> {
+  const day = await prisma.crossOfficeDay.findUnique({
+    where: { userId_date: { userId: userNik, date: getJakartaTodayStart(now) } },
+    select: { id: true },
+  });
+  return !!day;
+}
+
 export function standardClockInFromConfig(
   schedule: { standardClockIn: string } | null | undefined
 ): string {

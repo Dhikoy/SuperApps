@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/roles";
-import { hasApprovedBusinessTripToday, resolvePresensiForUser } from "@/lib/resolve-presensi";
+import { hasApprovedBusinessTripToday, hasCrossOfficeToday, resolvePresensiForUser } from "@/lib/resolve-presensi";
 
 export async function GET() {
   const session = await getSession();
@@ -28,9 +28,10 @@ export async function GET() {
     return NextResponse.json({ error: "User tidak ditemukan" }, { status: 404 });
   }
 
-  const [config, onBusinessTrip] = await Promise.all([
+  const [config, onBusinessTrip, crossOfficeToday] = await Promise.all([
     resolvePresensiForUser(user),
     hasApprovedBusinessTripToday(session.nik),
+    hasCrossOfficeToday(session.nik),
   ]);
 
   return NextResponse.json({
@@ -38,6 +39,7 @@ export async function GET() {
     flexibleAttendance: user.flexibleAttendance,
     attendanceExempt: user.attendanceExempt,
     onBusinessTrip,
+    crossOfficeToday,
     ...config,
   });
 }

@@ -34,6 +34,7 @@ type PresensiConfig = {
   flexibleAttendance?: boolean;
   attendanceExempt?: boolean;
   onBusinessTrip?: boolean;
+  crossOfficeToday?: boolean;
   office: Office | null;
   schedule: Schedule | null;
   workScheduleId: string | null;
@@ -149,7 +150,9 @@ export default function ClockInPage() {
   const schedule: Pick<Schedule, "shiftName" | "standardClockIn" | "standardClockOut"> | null =
     today?.jamKerja ?? shiftChoices.find((s) => s.id === jamKerjaId) ?? config?.schedule ?? null;
 
-  const freeLocation = Boolean(config?.flexibleAttendance || config?.attendanceExempt || config?.onBusinessTrip);
+  const freeLocation = Boolean(
+    config?.flexibleAttendance || config?.attendanceExempt || config?.onBusinessTrip || config?.crossOfficeToday
+  );
   const allOffices = offices.length > 0 ? offices : config?.office ? [config.office] : [];
   const nearest = location
     ? allOffices
@@ -337,7 +340,9 @@ export default function ClockInPage() {
                     ? `Di ${nearest.name} · ${formatDistance(nearest.dist)}`
                     : config?.onBusinessTrip
                       ? "Perjalanan dinas — bebas lokasi"
-                      : "Presensi bebas lokasi"}
+                      : config?.crossOfficeToday
+                        ? "Lintas kantor hari ini — bebas lokasi"
+                        : "Presensi bebas lokasi"}
                 </p>
               ) : (
                 <Notice tone="amber" action={{ label: "Perbarui", onClick: requestLocation }}>
@@ -364,8 +369,8 @@ export default function ClockInPage() {
                   </p>
                   {!freeLocation && (
                     <p className="mt-1">
-                      Di luar kota? Ajukan Perjalanan Dinas di Modul HR. Setelah disetujui, presensi bisa dari lokasi
-                      mana pun.
+                      Tugas luar mendadak? Minta HR membuka lintas kantor untuk hari ini. Di luar kota? Ajukan Perjalanan
+                      Dinas di Modul HR. Setelah disetujui, presensi bisa dari lokasi mana pun.
                     </p>
                   )}
                 </details>

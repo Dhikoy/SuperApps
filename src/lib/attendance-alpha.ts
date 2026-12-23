@@ -4,7 +4,7 @@ import { getCalendarMonthRange } from "@/lib/period";
 import { getDefaultPolicy } from "@/lib/payroll-policy";
 import { toDateKey } from "@/lib/holidays";
 import { getJakartaTodayStart } from "@/lib/timezone";
-import { iterateJakartaDates, isWorkDay } from "@/lib/workdays";
+import { iterateJakartaDates, isWorkDay, rollingRestDays, startOfWeek } from "@/lib/workdays";
 
 type SyncAlphaOptions = {
   year?: number;
@@ -27,8 +27,11 @@ export async function syncAlphaAttendance(options: SyncAlphaOptions = {}) {
       ? new Date(todayStart.getTime() - 1)
       : end;
 
+  // Libur bergilir dihitung per minggu, jadi minggu pertama dibaca utuh walau mulai di bulan sebelumnya
+  const from = startOfWeek(start);
+
   const holidays = await prisma.publicHoliday.findMany({
-    where: { date: { gte: start, lte: cutoffEnd } },
+    where: { date: { gte: from, lte: cutoffEnd } },
   });
   const holidayDates = new Set(holidays.map((h) => toDateKey(h.date)));
 
@@ -55,13 +58,14 @@ export async function syncAlphaAttendance(options: SyncAlphaOptions = {}) {
 
     const [attendances, approvedLeaves] = await Promise.all([
       prisma.attendance.findMany({
-        where: { userId: user.nik, date: { gte: start, lte: cutoffEnd } },
+        where: { userId: user.nik, date: { gte: from, lte: cutoffEnd } },
         select: {
           id: true,
           date: true,
           status: true,
           clockInTime: true,
           clockOutTime: true,
+          corrections: { where: { approvalStatus: "APPROVED" }, select: { id: true }, take: 1 },
         },
       }),
       prisma.leaveRequest.findMany({
@@ -69,7 +73,7 @@ export async function syncAlphaAttendance(options: SyncAlphaOptions = {}) {
           userId: user.nik,
           approvalStatus: "APPROVED",
           startDate: { lte: cutoffEnd },
-          endDate: { gte: start },
+          endDate: { gte: from },
         },
         select: { startDate: true, endDate: true },
       }),
@@ -85,6 +89,21 @@ export async function syncAlphaAttendance(options: SyncAlphaOptions = {}) {
     const joinDayKey = user.joinDate
       ? getJakartaTodayStart(user.joinDate).getTime()
       : null;
+    // Alpha otomatis masih bisa menjadi hari libur; alpha yang ditetapkan HR lewat koreksi tidak
+    const recordedDays = new Set(
+      attendances
+        .filter((a) => a.status !== "ALPHA" || a.clockInTime || a.clockOutTime || a.corrections.length > 0)
+        .map((a) => getJakartaTodayStart(a.date).getTime())
+    );
+    const restDays = rollingRestDays({ start, end: cutoffEnd }, pattern, (day) => {
+      const dayKey = day.getTime();
+      return (
+        isWorkDay(day, pattern, holidayDates) &&
+        !(joinDayKey !== null && dayKey < joinDayKey) &&
+        !leaveDays.has(dayKey) &&
+        !recordedDays.has(dayKey)
+      );
+    });
     const invalidAlphaIds = attendances
       .filter((attendance) => {
         if (
@@ -99,7 +118,8 @@ export async function syncAlphaAttendance(options: SyncAlphaOptions = {}) {
         return (
           beforeJoin ||
           leaveDays.has(dayKey) ||
-          !isWorkDay(attendance.date, pattern, holidayDates)
+          !isWorkDay(attendance.date, pattern, holidayDates) ||
+          restDays.has(toDateKey(attendance.date))
         );
       })
       .map((attendance) => attendance.id);
@@ -116,7 +136,7 @@ export async function syncAlphaAttendance(options: SyncAlphaOptions = {}) {
     for (const day of iterateJakartaDates(start, cutoffEnd)) {
       const dayKey = getJakartaTodayStart(day).getTime();
       if (user.joinDate && dayKey < getJakartaTodayStart(user.joinDate).getTime()) continue;
-      if (!isWorkDay(day, pattern, holidayDates)) continue;
+      if (!isWorkDay(day, pattern, holidayDates) || restDays.has(toDateKey(day))) continue;
       if (attendedDays.has(dayKey)) continue;
       if (leaveDays.has(dayKey)) continue;
 
