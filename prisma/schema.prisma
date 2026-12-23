@@ -142,6 +142,8 @@ model User {
   payrollNoAbsenceCut Boolean @default(false)
   /// Ditandai HR: boleh kerja tanpa absen (tidak alpha/terlambat/belum absen, gaji tidak dipotong karena tidak masuk)
   attendanceExempt Boolean @default(false)
+  /// Ditandai HR: kerja di BMCG, dapat uang makan otomatis di payroll (Rp400.000 per 26 hari masuk)
+  bmcgMeal Boolean @default(false)
   /// Nama file foto profil di data/avatars (null = tampil inisial)
   avatarPath    String?
   mustChangePassword Boolean @default(false)
@@ -181,6 +183,7 @@ model User {
   onboardingTasks    OnboardingTask[]
   contracts          EmploymentContract[]
   businessTrips      BusinessTrip[]
+  crossOfficeDays    CrossOfficeDay[]
   performanceReviews PerformanceReview[]
   bpjsEnrollment     BpjsEnrollment?
   pph21Profile       Pph21Profile?
@@ -547,6 +550,8 @@ model PayrollAdjustment {
   approvedTotal Float?
   approvedBy    String?
   approvedAt    DateTime?
+  /// Status uang makan BMCG saat disetujui, supaya payroll yang sudah disetujui tidak ikut berubah saat tanda karyawan diganti
+  bmcgMeal      Boolean  @default(false)
   updatedBy     String?
   updatedAt     DateTime @updatedAt
 
@@ -886,6 +891,19 @@ model BusinessTrip {
   createdAt      DateTime       @default(now())
 
   @@index([userId])
+}
+
+/// Izin presensi bebas lokasi untuk satu tanggal (tugas luar mendadak); luar kota tetap lewat BusinessTrip
+model CrossOfficeDay {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [nik], onDelete: Cascade)
+  /// 00:00 WIB
+  date      DateTime
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, date])
 }
 
 model PerformanceReview {

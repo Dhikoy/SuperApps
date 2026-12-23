@@ -24,6 +24,9 @@ type PayrollItem = {
   totalGaji: number;
   penalty: { warning: string | null };
   adjustment: { allowance: number; mealAllowance: number; deduction: number; note: string | null };
+  /** Uang makan BMCG otomatis */
+  meal: { bmcg: boolean; days: number; of: number; auto: number; manual: boolean };
+  bmcgMeal: boolean;
   standardWorkDays: number;
   workDays: { auto: number; used: number; manual: boolean };
   absence: { days: number; dailyRate: number; exempt: boolean; dates: { date: string; status: string }[] };
@@ -108,7 +111,7 @@ export default function PayrollPage() {
     setActionError("");
     setAdjForm({
       allowance: item.adjustment.allowance ? String(item.adjustment.allowance) : "",
-      mealAllowance: item.adjustment.mealAllowance ? String(item.adjustment.mealAllowance) : "",
+      mealAllowance: item.meal.manual ? String(item.adjustment.mealAllowance) : "",
       deduction: item.adjustment.deduction ? String(item.adjustment.deduction) : "",
       note: item.adjustment.note ?? "",
       workDays: item.workDays.manual ? String(item.workDays.used) : "",
@@ -408,6 +411,7 @@ export default function PayrollPage() {
                           ) : (
                             item.absence.exempt && <span className="ml-1 text-sky-700">· tidak dipotong absen</span>
                           )}
+                          {item.meal.bmcg && <span className="ml-1 text-emerald-700">· makan BMCG</span>}
                         </p>
                       </td>
                       <td className="px-5 py-3">
@@ -483,7 +487,10 @@ function PayrollDetail({
     ["Upah hari lebih", item.extraPay],
     [`Lembur (${item.overtime.totalHours} jam)`, item.overtime.tunjanganLembur],
     ["Insentif / tunjangan", item.adjustment.allowance],
-    ["Uang makan", item.adjustment.mealAllowance],
+    [
+      item.meal.bmcg && !item.meal.manual ? `Uang makan BMCG (${item.meal.days} dari ${item.meal.of} hari)` : "Uang makan",
+      item.adjustment.mealAllowance,
+    ],
     ["Biaya admin transfer (ditanggung perusahaan)", item.adminFee],
   ];
 
@@ -504,6 +511,11 @@ function PayrollDetail({
             <span>Sebelum potongan</span>
             <span>{formatRupiah(item.grossPay)}</span>
           </div>
+          {item.bmcgMeal !== item.meal.bmcg && item.approval.status !== "PENDING" && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+              Tanda uang makan BMCG diganti setelah payroll ini disetujui. Batalkan persetujuan supaya ikut dihitung.
+            </p>
+          )}
         </div>
       </section>
 
@@ -609,6 +621,11 @@ function PayrollDetail({
                 onChange={(v) => setAdjForm({ ...adjForm, [key]: v })}
                 className="mt-1"
               />
+              {key === "mealAllowance" && item.meal.bmcg && (
+                <span className="mt-1 block text-[11px] text-emerald-700">
+                  Kosongkan untuk otomatis BMCG: {formatRupiah(item.meal.auto)}
+                </span>
+              )}
             </label>
           ))}
           <label className="col-span-2">
@@ -634,12 +651,13 @@ function PayrollDetail({
                 <span>oleh {item.approval.by}, {new Date(item.approval.at).toLocaleString("id-ID")}</span>
               )}
             </div>
-            {item.approval.status === "APPROVED" ? (
+            {item.approval.status !== "PENDING" && (
               <button type="button" disabled={busy} onClick={() => onApprove(false)} className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50">
                 Batalkan persetujuan
               </button>
-            ) : (
-              <button type="button" disabled={busy} onClick={() => onApprove(true)} className="w-full rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
+            )}
+            {item.approval.status !== "APPROVED" && (
+              <button type="button" disabled={busy} onClick={() => onApprove(true)} className="mt-2 w-full rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
                 Setujui {formatRupiah(item.totalGaji)}
               </button>
             )}

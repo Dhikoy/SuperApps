@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   await prisma.$transaction(
     items.map((item) => {
       const data = approve
-        ? { approvedTotal: item.totalGaji, approvedBy: session.name, approvedAt: now }
+        ? { approvedTotal: item.totalGaji, approvedBy: session.name, approvedAt: now, bmcgMeal: item.meal.bmcg }
         : { approvedTotal: null, approvedBy: null, approvedAt: null };
       return prisma.payrollAdjustment.upsert({
         where: { userId_year_month: { userId: item.nik, year, month } },

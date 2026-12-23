@@ -1,5 +1,5 @@
 import { toDateKey } from "@/lib/holidays";
-import { iterateJakartaDates, isWorkDay } from "@/lib/workdays";
+import { iterateJakartaDates, isWorkDay, rollingRestDays, startOfWeek } from "@/lib/workdays";
 
 export type AttendanceAnalysisRisk = "TINGGI" | "SEDANG" | "RENDAH";
 
@@ -86,7 +86,8 @@ export function analyzeAttendancePeriod(
         }
       }
 
-      const requiredDateKeys = iterateJakartaDates(period.start, period.end)
+      // Dari awal minggu, supaya libur bergilir minggu pertama tidak dihitung dua kali
+      const workDays = iterateJakartaDates(startOfWeek(period.start), period.end)
         .filter(
           (day) => !employee.joinDate || toDateKey(day) >= toDateKey(employee.joinDate)
         )
@@ -98,6 +99,15 @@ export function analyzeAttendancePeriod(
         .filter((day) => isWorkDay(day, employee.workDaysPattern, holidayDates))
         .map(toDateKey)
         .filter((key) => !leaveDays.has(key));
+      const workDaySet = new Set(workDays);
+      const restDays = rollingRestDays(period, employee.workDaysPattern, (day) => {
+        const key = toDateKey(day);
+        const record = attendanceByDate.get(key);
+        return workDaySet.has(key) && !record?.clockInTime && (!record || record.status === "ALPHA");
+      });
+      const requiredDateKeys = workDays.filter(
+        (key) => key >= toDateKey(period.start) && !restDays.has(key)
+      );
 
       const requiredRecords = requiredDateKeys.map((key) => attendanceByDate.get(key));
       const clockInRecords = requiredRecords.filter(

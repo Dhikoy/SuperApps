@@ -8,6 +8,7 @@ import { getDefaultPolicy } from "@/lib/payroll-policy";
 import { getCalendarMonthRange, formatCalendarMonthLabel } from "@/lib/period";
 import { getJakartaTodayEnd } from "@/lib/timezone";
 import { toDateKey } from "@/lib/holidays";
+import { startOfWeek } from "@/lib/workdays";
 
 export async function getAttendanceAnalysis(input: {
   year: number;
@@ -17,11 +18,12 @@ export async function getAttendanceAnalysis(input: {
   const { start, end: monthEnd } = getCalendarMonthRange(input.year, input.month);
   const todayEnd = getJakartaTodayEnd();
   const end = monthEnd.getTime() > todayEnd.getTime() ? todayEnd : monthEnd;
+  const from = startOfWeek(start);
   const period = `${input.year}-${String(input.month).padStart(2, "0")}`;
 
   const [holidays, policies, employees, reviews] = await Promise.all([
     prisma.publicHoliday.findMany({
-      where: { date: { gte: start, lte: end } },
+      where: { date: { gte: from, lte: end } },
       select: { date: true },
     }),
     prisma.payrollPolicy.findMany({
@@ -40,7 +42,7 @@ export async function getAttendanceAnalysis(input: {
         company: true,
         joinDate: true,
         attendances: {
-          where: { date: { gte: start, lte: end } },
+          where: { date: { gte: from, lte: end } },
           select: {
             date: true,
             status: true,
@@ -54,7 +56,7 @@ export async function getAttendanceAnalysis(input: {
           where: {
             approvalStatus: "APPROVED",
             startDate: { lte: end },
-            endDate: { gte: start },
+            endDate: { gte: from },
           },
           select: { startDate: true, endDate: true },
         },

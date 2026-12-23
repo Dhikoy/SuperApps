@@ -12,6 +12,8 @@ import { type UserProfileFields, formatJobTitle } from "@/lib/user-profile";
 import { suggestUserIdFromName } from "@/lib/user-id";
 import { SearchableList } from "@/components/SearchableList";
 import { Avatar } from "@/components/Avatar";
+import { ActionItem, ActionMenu } from "@/components/ActionMenu";
+import { CrossOfficeModal, formatDay } from "@/components/CrossOfficeModal";
 
 type UserRow = {
   nik: string;
@@ -22,6 +24,9 @@ type UserRow = {
   jobTitle?: string | null;
   flexibleAttendance?: boolean;
   attendanceExempt?: boolean;
+  bmcgMeal?: boolean;
+  /** Tanggal (YYYY-MM-DD) boleh presensi bebas lokasi, mulai hari ini */
+  crossOfficeDates?: string[];
   avatarUrl?: string | null;
   resetRequested?: boolean;
   createdAt: string;
@@ -119,6 +124,8 @@ export function KaryawanManager({
     flexibleAttendance: false,
     userId: "",
   });
+  const [crossOfficeNik, setCrossOfficeNik] = useState<string | null>(null);
+  const crossOfficeUser = users.find((u) => u.nik === crossOfficeNik) ?? null;
   const [userIdTouched, setUserIdTouched] = useState(false);
   const editingUser = editingProfileNik ? users.find((u) => u.nik === editingProfileNik) ?? null : null;
 
@@ -269,24 +276,33 @@ export function KaryawanManager({
     }
   }
 
-  async function toggleAttendanceExempt(user: UserRow) {
-    const next = !user.attendanceExempt;
-    const question = next
-      ? `Tandai "${user.name}" bebas absen? Ia tidak wajib clock in, tidak dihitung alpha/terlambat, dan gajinya tidak dipotong karena tidak masuk.`
-      : `Kembalikan "${user.name}" menjadi wajib absen?`;
-    if (!confirm(question)) return;
+  async function toggleFlag(user: UserRow, flag: "attendanceExempt" | "bmcgMeal") {
+    const next = !user[flag];
+    const text = {
+      attendanceExempt: {
+        on: `Tandai "${user.name}" bebas absen? Ia tidak wajib clock in, tidak dihitung alpha/terlambat, dan gajinya tidak dipotong karena tidak masuk.`,
+        off: `Kembalikan "${user.name}" menjadi wajib absen?`,
+        done: next ? "sekarang bebas absen" : "kembali wajib absen",
+      },
+      bmcgMeal: {
+        on: `Tandai "${user.name}" kerja di BMCG? Uang makan terisi otomatis di payroll: Rp400.000 per 26 hari, berkurang untuk tiap hari tidak masuk. Payroll yang sudah disetujui tidak berubah.`,
+        off: `Hentikan uang makan BMCG untuk "${user.name}"? Payroll yang sudah disetujui tidak berubah.`,
+        done: next ? "sekarang dapat uang makan BMCG" : "tidak lagi dapat uang makan BMCG",
+      },
+    }[flag];
+    if (!confirm(next ? text.on : text.off)) return;
     setError("");
     setSuccess("");
     setUpdatingNik(user.nik);
     const res = await hrFetchJson(`/api/users/${encodeURIComponent(user.nik)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attendanceExempt: next }),
+      body: JSON.stringify({ [flag]: next }),
     });
     setUpdatingNik(null);
     if (!res.ok) return setError(res.error);
-    setUsers((prev) => prev.map((u) => (u.nik === user.nik ? { ...u, attendanceExempt: next } : u)));
-    setSuccess(next ? `${user.name} sekarang bebas absen.` : `${user.name} kembali wajib absen.`);
+    setUsers((prev) => prev.map((u) => (u.nik === user.nik ? { ...u, [flag]: next } : u)));
+    setSuccess(`${user.name} ${text.done}.`);
   }
 
   async function handleLogoutAll(user: UserRow) {
@@ -739,18 +755,28 @@ export function KaryawanManager({
         </Modal>
       )}
 
+      {crossOfficeUser && (
+        <CrossOfficeModal
+          user={{ ...crossOfficeUser, crossOfficeDates: crossOfficeUser.crossOfficeDates ?? [] }}
+          onChange={(crossOfficeDates) =>
+            setUsers((prev) => prev.map((u) => (u.nik === crossOfficeUser.nik ? { ...u, crossOfficeDates } : u)))
+          }
+          onClose={() => setCrossOfficeNik(null)}
+        />
+      )}
+
       <SearchableList placeholder="Cari nama, NIK, user ID, PT, jabatan…">
       <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
           <table className="w-full text-sm table-responsive">
             <thead>
               <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-100">
                 <th className="w-[11%] px-3 py-3 font-medium">NIK</th>
-                <th className="w-[34%] px-3 py-3 font-medium">Nama</th>
+                <th className="w-[38%] px-3 py-3 font-medium">Nama</th>
                 <th className="w-[7%] px-3 py-3 font-medium">PT</th>
-                <th className="w-[12%] px-3 py-3 font-medium">User ID</th>
-                <th className="w-[14%] px-3 py-3 font-medium">Role</th>
+                <th className="w-[14%] px-3 py-3 font-medium">User ID</th>
+                <th className="w-[16%] px-3 py-3 font-medium">Role</th>
                 {(canManage || canEditProfile || canViewProfile) && (
-                  <th className="w-[22%] px-3 py-3 font-medium text-right">Aksi</th>
+                  <th className="w-[14%] px-3 py-3 font-medium text-right">Aksi</th>
                 )}
               </tr>
             </thead>
@@ -760,7 +786,7 @@ export function KaryawanManager({
                   canEditProfile && canManageUser(actorRole, user.role);
                 const canEditRoleRow =
                   canAssignUserRole(actorRole) && canManageUser(actorRole, user.role);
-                const canEditRow = canManage && canManageUser(actorRole, user.role);
+                const canFlagRow = canSetExempt && canManageUser(actorRole, user.role);
                 const canDeleteRow =
                   canManage &&
                   canDeleteUser(actorRole, actorNik, actorUserId, user.nik, user.userId, user.role);
@@ -802,6 +828,16 @@ export function KaryawanManager({
                               <div className="text-[10px] text-violet-600 font-normal truncate">
                                 Lintas kantor
                               </div>
+                            )}
+                            {!!user.crossOfficeDates?.length && (
+                              <div className="text-[10px] text-sky-700 font-normal">
+                                Lintas kantor: {user.crossOfficeDates.map(formatDay).join(", ")}
+                              </div>
+                            )}
+                            {user.bmcgMeal && (
+                              <span className="mr-1 mt-0.5 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                                Makan BMCG
+                              </span>
                             )}
                             {user.attendanceExempt && (
                               <span className="mt-0.5 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-200">
@@ -858,30 +894,6 @@ export function KaryawanManager({
                       {hasAksiCol && (
                         <td data-label="Aksi" className="px-3 py-3 text-right">
                           <div className="flex flex-wrap justify-end gap-1.5">
-                            {canSetExempt && canManageUser(actorRole, user.role) && (
-                              <button
-                                type="button"
-                                aria-pressed={Boolean(user.attendanceExempt)}
-                                onClick={() => toggleAttendanceExempt(user)}
-                                disabled={updatingNik === user.nik}
-                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 transition-colors disabled:opacity-50 ${
-                                  user.attendanceExempt
-                                    ? "bg-violet-600 text-white ring-violet-600 hover:bg-violet-700"
-                                    : "bg-white text-slate-600 ring-slate-200 hover:bg-violet-50 hover:text-violet-700"
-                                }`}
-                              >
-                                {user.attendanceExempt ? "✓ Bebas absen" : "Bebas absen"}
-                              </button>
-                            )}
-                            {canEditProfileRow && (
-                              <button
-                                type="button"
-                                onClick={() => startEditProfile(user)}
-                                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#503200] bg-[#fdf6e8] ring-1 ring-[#e8dfd0] hover:bg-[#f7c200]/20"
-                              >
-                                Profil
-                              </button>
-                            )}
                             {user.resetRequested && user.nik !== actorNik && (
                               <button
                                 type="button"
@@ -891,33 +903,56 @@ export function KaryawanManager({
                                 }}
                                 title="Karyawan meminta reset password"
                                 aria-label={`Reset password ${user.name}`}
-                                className="order-first rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-100 ring-1 ring-amber-300 hover:bg-amber-200"
+                                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-100 ring-1 ring-amber-300 hover:bg-amber-200"
                               >
                                 🔔 Lupa password
                               </button>
                             )}
-                            {canManage && canDeleteRow && (
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(user.nik, user.name)}
-                                disabled={deletingNik === user.nik || updatingNik === user.nik}
-                                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 ring-1 ring-red-200 hover:bg-red-100 disabled:opacity-50 transition-colors"
-                              >
-                                {deletingNik === user.nik ? "..." : "Hapus"}
-                              </button>
-                            )}
-                            {!canManage && canViewProfile && !canDeleteRow && (
-                              <span className="text-xs text-slate-400">—</span>
-                            )}
-                            {canManage && !canDeleteRow && deleteBlockReason && (
-                              <span className="text-[10px] text-slate-400 max-w-[120px] text-right leading-tight">
-                                {deleteBlockReason}
-                              </span>
-                            )}
-                            {canManage && !canEditRoleRow && !canDeleteRow && !deleteBlockReason && (
-                              <span className="text-xs text-slate-400" title="Hanya Super Admin yang bisa mengubah role">
-                                —
-                              </span>
+                            {canFlagRow || canEditProfileRow || canDeleteRow ? (
+                              <ActionMenu label={`Aksi untuk ${user.name}`}>
+                                {canEditProfileRow && (
+                                  <ActionItem onClick={() => startEditProfile(user)}>Edit profil</ActionItem>
+                                )}
+                                {canFlagRow && (
+                                  <>
+                                    {!user.flexibleAttendance && !user.attendanceExempt && (
+                                      <ActionItem onClick={() => setCrossOfficeNik(user.nik)}>Lintas kantor harian…</ActionItem>
+                                    )}
+                                    <ActionItem
+                                      checked={Boolean(user.bmcgMeal)}
+                                      disabled={updatingNik === user.nik}
+                                      onClick={() => toggleFlag(user, "bmcgMeal")}
+                                    >
+                                      Uang makan BMCG
+                                    </ActionItem>
+                                    <ActionItem
+                                      checked={Boolean(user.attendanceExempt)}
+                                      disabled={updatingNik === user.nik}
+                                      onClick={() => toggleFlag(user, "attendanceExempt")}
+                                    >
+                                      Bebas absen
+                                    </ActionItem>
+                                  </>
+                                )}
+                                {canDeleteRow && (
+                                  <div className="mt-1 border-t border-slate-100 pt-1">
+                                    <ActionItem
+                                      danger
+                                      disabled={deletingNik === user.nik || updatingNik === user.nik}
+                                      onClick={() => handleDelete(user.nik, user.name)}
+                                    >
+                                      Hapus karyawan
+                                    </ActionItem>
+                                  </div>
+                                )}
+                                {!canDeleteRow && deleteBlockReason && (
+                                  <p className="mt-1 border-t border-slate-100 px-3 pb-1 pt-2 text-xs text-slate-400">
+                                    {deleteBlockReason}
+                                  </p>
+                                )}
+                              </ActionMenu>
+                            ) : (
+                              <span className="text-xs text-slate-400">{deleteBlockReason ?? "—"}</span>
                             )}
                           </div>
                         </td>

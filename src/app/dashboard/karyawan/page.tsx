@@ -6,6 +6,8 @@ import { getAssignableRoles, hasAnyPermission, hasPermission, canEditEmployeePro
 import { isResetRequestActive } from "@/lib/password-reset";
 import { serializeUserProfile, USER_PROFILE_SELECT } from "@/lib/user-profile";
 import { avatarUrl } from "@/lib/avatar";
+import { toDateKey } from "@/lib/holidays";
+import { getJakartaTodayStart } from "@/lib/timezone";
 
 export default async function KaryawanPage() {
   const session = await getSession();
@@ -32,6 +34,8 @@ export default async function KaryawanPage() {
     phone: string | null;
     flexibleAttendance: boolean;
     attendanceExempt: boolean;
+    bmcgMeal: boolean;
+    crossOfficeDays: { date: Date }[];
     avatarPath: string | null;
     passwordResetRequestedAt: Date | null;
   };
@@ -50,6 +54,12 @@ export default async function KaryawanPage() {
         jobTitle: true,
         flexibleAttendance: true,
         attendanceExempt: true,
+        bmcgMeal: true,
+        crossOfficeDays: {
+          where: { date: { gte: getJakartaTodayStart() } },
+          select: { date: true },
+          orderBy: { date: "asc" },
+        },
         avatarPath: true,
         createdAt: true,
         passwordResetRequestedAt: true,
@@ -87,8 +97,9 @@ export default async function KaryawanPage() {
       {!dbError && (
         <KaryawanManager
           users={users
-            .map(({ passwordResetRequestedAt, avatarPath, ...u }) => ({
+            .map(({ passwordResetRequestedAt, avatarPath, crossOfficeDays, ...u }) => ({
               ...u,
+              crossOfficeDates: crossOfficeDays.map((d) => toDateKey(d.date)),
               avatarUrl: avatarUrl(avatarPath),
               role: u.role as Role,
               createdAt: u.createdAt.toISOString(),

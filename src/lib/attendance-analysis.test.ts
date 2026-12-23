@@ -57,6 +57,34 @@ describe("attendance analysis", () => {
     expect(result.requiredDays).toBe(2);
   });
 
+  // Minggu Senin 2 – Minggu 8 November 2026
+  const shift = (days: string[], overrides: Partial<AnalysisEmployee> = {}) =>
+    employee({
+      company: "LBB",
+      workDaysPattern: "MON_SUN",
+      joinDate: date("2026-10-01"),
+      attendances: days.map((day) => attendance(day)),
+      ...overrides,
+    });
+  const week = { start: date("2026-11-02"), end: date("2026-11-08") };
+
+  it("treats one absence per week as the rolling day off", () => {
+    const sixDays = ["2026-11-02", "2026-11-03", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08"];
+    const [full] = analyzeAttendancePeriod([shift(sixDays)], week, new Set());
+    expect([full.requiredDays, full.noClockInDays, full.compliancePercentage]).toEqual([6, 0, 100]);
+
+    const [absent] = analyzeAttendancePeriod([shift(sixDays.slice(1))], week, new Set());
+    expect([absent.requiredDays, absent.noClockInDays]).toEqual([6, 1]);
+  });
+
+  it("does not grant a second day off when a week spans two periods", () => {
+    // Minggu 26 Okt – 1 Nov: Jumat 30 Okt sudah libur, jadi Minggu 1 Nov tetap dihitung tidak masuk
+    const days = ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-31"];
+    const nov1 = { start: date("2026-11-01"), end: date("2026-11-01") };
+    expect(analyzeAttendancePeriod([shift(days)], nov1, new Set())[0].noClockInDays).toBe(1);
+    expect(analyzeAttendancePeriod([shift([...days, "2026-10-30"])], nov1, new Set())[0].noClockInDays).toBe(0);
+  });
+
   it("detects missing clock-out and photo completeness", () => {
     const [result] = analyzeAttendancePeriod(
       [
