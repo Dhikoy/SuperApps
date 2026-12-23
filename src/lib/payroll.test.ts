@@ -44,7 +44,15 @@ describe("payroll", () => {
       expect([pay(22).workDays.paidOff, pay(22).totalDeductions]).toEqual([0, 0]);
       expect(pay(20).totalDeductions).toBe(200_000);
       expect(pay(4).deductions[0]).toMatchObject({ key: "absence", label: "Tidak masuk 18 hari", amount: 3_600_000 });
-      expect(pay(0).totalGaji).toBe(PAYROLL_ADMIN_FEE);
+      expect(pay(0).totalGaji).toBe(0);
+    });
+
+    it("isian HR dan karyawan baru dibayar per hari masuk seperti format finance, paling banyak 22", () => {
+      const manual = (workDaysOverride: number) => pay(14, { adjustment: { ...adj, workDaysOverride } });
+      expect(manual(17).totalGaji).toBe(3_400_000 + PAYROLL_ADMIN_FEE);
+      expect([manual(21).totalDeductions, manual(22).totalDeductions]).toEqual([200_000, 0]);
+      expect([manual(25).workDays.used, manual(25).totalGaji]).toEqual([22, 4_400_000 + PAYROLL_ADMIN_FEE]);
+      expect(pay(17, { joinedMidPeriod: true }).totalDeductions).toBe(1_000_000);
     });
 
     it("PT baru tanpa aturan sendiri dihitung seperti 5 hari kerja, bukan Rp0", () => {
@@ -95,10 +103,12 @@ describe("payroll", () => {
     expect(item.totalDeductions).toBe(0);
   });
 
-  it("LBB daily pays extra days above 26", () => {
+  it("LBB paling banyak 26 hari; upah hari lebih hanya untuk payroll lama yang sudah disetujui", () => {
     const item = buildPayrollLineItem({ ...base, company: "LBB", gajiPokok: 2_600_000, attendances: hadir(28) });
     expect(item.extraPay).toBe(200_000);
     expect(item.totalGaji).toBe(2_800_000 + PAYROLL_ADMIN_FEE);
+    const now = buildPayrollLineItem({ ...base, company: "LBB", gajiPokok: 2_600_000, attendances: hadir(28), restDays: 4 });
+    expect([now.workDays.used, now.totalGaji]).toEqual([26, 2_600_000 + PAYROLL_ADMIN_FEE]);
   });
 
   it("uang makan BMCG: 400rb per 26 hari, dipotong per hari tidak masuk", () => {
@@ -144,13 +154,13 @@ describe("payroll", () => {
     });
 
     it("tidak masuk sama sekali atau baru bergabung tidak dapat hari gratis", () => {
-      expect(pay([]).totalGaji).toBe(PAYROLL_ADMIN_FEE);
+      expect(pay([]).totalGaji).toBe(0);
       expect(pay(days.slice(-5)).totalGaji).toBe(500_000 + 76_923 + PAYROLL_ADMIN_FEE);
     });
 
-    it("isian manual HR mengikuti jumlah Minggu di periode", () => {
-      expect(pay([], { adjustment: { ...adj, workDaysOverride: 24 } }).totalDeductions).toBe(0);
-      expect(pay([], { adjustment: { ...adj, workDaysOverride: 26 } }).extraPay).toBe(0);
+    it("isian manual HR dibayar apa adanya dari 26", () => {
+      expect(pay([], { adjustment: { ...adj, workDaysOverride: 24 } }).totalDeductions).toBe(200_000);
+      expect(pay([], { adjustment: { ...adj, workDaysOverride: 26 } }).totalDeductions).toBe(0);
     });
 
     it("payroll yang sudah disetujui dengan hitungan lama tidak berubah", () => {
