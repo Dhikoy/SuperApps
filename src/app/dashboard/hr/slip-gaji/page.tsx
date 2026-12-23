@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { MONTHS_ID } from "@/lib/period";
-import { formatRupiah } from "@/lib/payroll-policy";
+import { formatRupiah, formatWorkDays } from "@/lib/payroll-policy";
 import { SlipAdjustmentRows } from "@/components/SlipAdjustmentRows";
 import { useToast } from "@/components/ToastProvider";
 import { hrFetchJson } from "@/lib/hr-fetch";
@@ -22,7 +22,7 @@ type PayrollItem = {
   adminFee: number;
   extraPay: number;
   standardWorkDays: number;
-  workDays: { used: number };
+  workDays: { used: number; paidOff: number };
   deductions: { key: string; label: string; amount: number; waived: boolean }[];
   totalGaji: number;
   penalty?: { slipLabel: string | null; warning: string | null; amount: number };
@@ -95,7 +95,7 @@ export default function SlipGajiPage() {
             <div className="flex justify-between"><span>Nama</span><strong>{selected.name}</strong></div>
             <div className="flex justify-between"><span>NIK</span><span>{selected.nik}</span></div>
             <div className="flex justify-between"><span>Perusahaan</span><span>{selected.company}</span></div>
-            <div className="flex justify-between"><span>Hari Masuk</span><span>{selected.workDays.used} / {selected.standardWorkDays}</span></div>
+            <div className="flex justify-between"><span>Hari Masuk</span><span>{formatWorkDays(selected.workDays, selected.standardWorkDays)}</span></div>
             <hr className="my-3" />
             <div className="flex justify-between"><span>Gaji Pokok</span><span>{formatRupiah(selected.gajiPokok)}</span></div>
             <div className="flex justify-between"><span>Tunjangan Lembur</span><span>{formatRupiah(selected.overtime.tunjanganLembur)}</span></div>

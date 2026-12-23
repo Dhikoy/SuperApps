@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { MONTHS_ID } from "@/lib/period";
-import { formatRupiah } from "@/lib/payroll-policy";
+import { formatRupiah, formatWorkDays } from "@/lib/payroll-policy";
 import { CompanySelect } from "@/components/CompanySelect";
 import { AccountSelect } from "@/components/accounting/AccountSelect";
 import { DEFAULT_ACCOUNTS } from "@/lib/accounting/constants";
@@ -25,10 +25,10 @@ type PayrollItem = {
   penalty: { warning: string | null };
   adjustment: { allowance: number; mealAllowance: number; deduction: number; note: string | null };
   /** Uang makan BMCG otomatis */
-  meal: { bmcg: boolean; days: number; of: number; auto: number; manual: boolean };
+  meal: { bmcg: boolean; days: number; auto: number; manual: boolean };
   bmcgMeal: boolean;
   standardWorkDays: number;
-  workDays: { auto: number; used: number; manual: boolean };
+  workDays: { auto: number; used: number; manual: boolean; paidOff: number };
   absence: { days: number; dailyRate: number; exempt: boolean; dates: { date: string; status: string }[] };
   /** Ditandai HR bebas absen di Master Karyawan (otomatis tidak dipotong) */
   attendanceExempt?: boolean;
@@ -417,7 +417,7 @@ export default function PayrollPage() {
                       <td className="px-5 py-3">
                         {item.standardWorkDays ? (
                           <>
-                            {item.workDays.used} / {item.standardWorkDays}
+                            {formatWorkDays(item.workDays, item.standardWorkDays)}
                             {item.workDays.manual && (
                               <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 ring-1 ring-sky-200">manual</span>
                             )}
@@ -488,7 +488,7 @@ function PayrollDetail({
     [`Lembur (${item.overtime.totalHours} jam)`, item.overtime.tunjanganLembur],
     ["Insentif / tunjangan", item.adjustment.allowance],
     [
-      item.meal.bmcg && !item.meal.manual ? `Uang makan BMCG (${item.meal.days} dari ${item.meal.of} hari)` : "Uang makan",
+      item.meal.bmcg && !item.meal.manual ? `Uang makan BMCG (${item.meal.days} dari 26 hari)` : "Uang makan",
       item.adjustment.mealAllowance,
     ],
     ["Biaya admin transfer (ditanggung perusahaan)", item.adminFee],
@@ -511,6 +511,11 @@ function PayrollDetail({
             <span>Sebelum potongan</span>
             <span>{formatRupiah(item.grossPay)}</span>
           </div>
+          {!item.policy && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+              Karyawan ini belum punya PT, jadi gajinya belum bisa dihitung. Isi PT-nya di Master Karyawan.
+            </p>
+          )}
           {item.bmcgMeal !== item.meal.bmcg && item.approval.status !== "PENDING" && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
               Tanda uang makan BMCG diganti setelah payroll ini disetujui. Batalkan persetujuan supaya ikut dihitung.

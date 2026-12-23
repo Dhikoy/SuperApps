@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeAttendance, buildPayrollLineItem, countRestDays, standardWorkDaysFor, PAYROLL_ADMIN_FEE } from "@/lib/payroll";
+import { summarizeAttendance, buildPayrollLineItem, countRestDays, legacyStandardWorkDays, PAYROLL_ADMIN_FEE } from "@/lib/payroll";
 import { getDefaultPolicy } from "@/lib/payroll-policy";
 import { timeToMinutes, resolveAttendanceStatus } from "@/lib/attendance-time";
 
@@ -20,12 +20,45 @@ describe("payroll", () => {
     expect(summary.hariKerjaAktual).toBe(3);
   });
 
-  it("standard work days: 31→22, 30→21, Feb→20, LBB 26", () => {
+  it("aturan lama hari kerja: 31→22, 30→21, Feb→20, LBB 26", () => {
     const bci = getDefaultPolicy("BCI")!;
-    expect(standardWorkDaysFor(bci, 31)).toBe(22);
-    expect(standardWorkDaysFor(bci, 30)).toBe(21);
-    expect(standardWorkDaysFor(bci, 28)).toBe(20);
-    expect(standardWorkDaysFor(getDefaultPolicy("LBB")!, 30)).toBe(26);
+    expect(legacyStandardWorkDays(bci, 31)).toBe(22);
+    expect(legacyStandardWorkDays(bci, 30)).toBe(21);
+    expect(legacyStandardWorkDays(bci, 28)).toBe(20);
+    expect(legacyStandardWorkDays(getDefaultPolicy("LBB")!, 30)).toBe(26);
+  });
+
+  describe("5 hari kerja: 22 hari (26 Nov – 25 Des 2026, Natal hari Jumat)", () => {
+    const period = { start: new Date("2026-11-26T00:00:00+07:00"), end: new Date("2026-12-25T23:59:59+07:00") };
+    const adj = { allowance: 0, mealAllowance: 0, deduction: 0, note: null };
+    const pay = (days: number, extra: object = {}) =>
+      buildPayrollLineItem({
+        ...base, periodDays: 30, company: "BCI", gajiPokok: 4_400_000, attendances: hadir(days),
+        restDays: countRestDays(period, getDefaultPolicy("BCI")!, [], new Set(["2026-12-25"])),
+        ...extra,
+      });
+
+    it("tanggal merah tidak memotong, tidak masuk dipotong 1/22", () => {
+      expect(pay(21).workDays.paidOff).toBe(1);
+      expect([pay(21).standardWorkDays, pay(21).totalDeductions]).toEqual([22, 0]);
+      expect([pay(22).workDays.paidOff, pay(22).totalDeductions]).toEqual([0, 0]);
+      expect(pay(20).totalDeductions).toBe(200_000);
+      expect(pay(4).deductions[0]).toMatchObject({ key: "absence", label: "Tidak masuk 18 hari", amount: 3_600_000 });
+      expect(pay(0).totalGaji).toBe(PAYROLL_ADMIN_FEE);
+    });
+
+    it("PT baru tanpa aturan sendiri dihitung seperti 5 hari kerja, bukan Rp0", () => {
+      const item = pay(0, { company: "ZEN", gajiPokok: 4_500_000, adjustment: { ...adj, workDaysOverride: 4 } });
+      expect(item.standardWorkDays).toBe(22);
+      expect(item.totalGaji).toBe(4_500_000 - 3_681_818 + PAYROLL_ADMIN_FEE);
+      expect(pay(4, { company: null }).totalGaji).toBe(0);
+    });
+
+    it("payroll yang disetujui dengan aturan 21 hari tidak berubah", () => {
+      const old = pay(19, { restDays: null }).totalGaji;
+      const item = pay(19, { adjustment: { ...adj, approvedTotal: old } });
+      expect([item.approval.status, item.standardWorkDays, item.totalGaji]).toEqual(["APPROVED", 21, old]);
+    });
   });
 
   it("full attendance: no absence cut, admin fee added", () => {
@@ -58,7 +91,7 @@ describe("payroll", () => {
       attendances: hadir(10),
       adjustment: { allowance: 0, mealAllowance: 0, deduction: 0, note: null, workDaysOverride: 22 },
     });
-    expect(item.workDays).toEqual({ auto: 10, used: 22, manual: true });
+    expect(item.workDays).toEqual({ auto: 10, used: 22, manual: true, paidOff: 0 });
     expect(item.totalDeductions).toBe(0);
   });
 
@@ -95,14 +128,14 @@ describe("payroll", () => {
       buildPayrollLineItem({
         ...base, periodDays: 28, company: "LBB", gajiPokok: 2_600_000, bmcgMeal: true,
         attendances: present.filter((d) => d >= period.start).map((date) => ({ status: "HADIR", date })),
-        restDays: countRestDays(period, present),
+        restDays: countRestDays(period, getDefaultPolicy("LBB")!, present, new Set()),
         ...extra,
       });
     const adj = { allowance: 0, mealAllowance: 0, deduction: 0, note: null };
 
     it("masuk penuh dibayar penuh, bolos sehari dipotong 1/26", () => {
       const full = pay(shift(wednesdays));
-      expect([full.workDays.used, full.standardWorkDays, full.meal.days, full.meal.of]).toEqual([24, 24, 24, 24]);
+      expect([full.workDays.used, full.workDays.paidOff, full.standardWorkDays, full.meal.days]).toEqual([24, 2, 26, 26]);
       expect(full.totalGaji).toBe(3_000_000 + PAYROLL_ADMIN_FEE);
 
       const absent = pay(shift([...wednesdays, at("2027-03-12").getTime()]));

@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/roles";
 import { formatPeriodLabel, getPeriodForDate } from "@/lib/period";
-import { formatRupiah } from "@/lib/payroll-policy";
+import { formatRupiah, formatWorkDays } from "@/lib/payroll-policy";
 import { loadPayrollItems } from "@/lib/payroll-data";
 import { writeAuditLog } from "@/lib/audit-log";
 
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
       i.name,
       i.company ?? "-",
       formatRupiah(i.gajiPokok),
-      i.standardWorkDays ? `${i.workDays.used}/${i.standardWorkDays}` : "-",
+      i.standardWorkDays ? formatWorkDays(i.workDays, i.standardWorkDays) : "-",
       formatRupiah(i.overtime.tunjanganLembur),
       formatRupiah(i.adjustment.allowance + i.adjustment.mealAllowance),
       formatRupiah(i.adminFee),

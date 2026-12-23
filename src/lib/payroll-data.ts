@@ -4,6 +4,7 @@ import { buildPayrollLineItem, countRestDays, parseWaived, type PayrollAdjustmen
 import { getPeriodRange } from "@/lib/period";
 import { loadPenaltyPayrollMap } from "@/lib/penalty-store";
 import { startOfWeek } from "@/lib/workdays";
+import { toDateKey } from "@/lib/holidays";
 
 export type PolicyResolver = (company: string | null | undefined) => PayrollPolicyConfig | null;
 
@@ -65,11 +66,13 @@ export async function loadPayrollItems(
     orderBy: { name: "asc" },
   });
 
-  const [resolvePolicy, adjustmentMap, penaltyMap] = await Promise.all([
+  const [resolvePolicy, adjustmentMap, penaltyMap, holidays] = await Promise.all([
     loadPolicyResolver(),
     loadPayrollAdjustmentMap(year, month, filter.nik ? [filter.nik] : undefined),
     loadPenaltyPayrollMap(year, month),
+    prisma.publicHoliday.findMany({ where: { date: { gte: start, lte: end } }, select: { date: true } }),
   ]);
+  const holidayDates = new Set(holidays.map((h) => toDateKey(h.date)));
 
   return users.map((u) => {
     const policy = resolvePolicy(u.company);
@@ -84,7 +87,7 @@ export async function loadPayrollItems(
         attendances: u.attendances.filter((a) => a.date >= start),
         overtimes: u.overtimes,
         periodDays,
-        restDays: policy?.workDaysPattern === "MON_SUN" ? countRestDays({ start, end }, present.map((a) => a.date)) : null,
+        restDays: policy && countRestDays({ start, end }, policy, present.map((a) => a.date), holidayDates),
         policyOverride: policy,
         penalty: penaltyMap.get(u.nik) ?? null,
         adjustment: adjustmentMap.get(u.nik) ?? null,

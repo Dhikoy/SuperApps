@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import { getPeriodForDate, formatPeriodLabel } from "@/lib/period";
 import { loadUserPayrollItem } from "@/lib/payroll-data";
+import { formatWorkDays } from "@/lib/payroll-policy";
 import { sendTelegramDocument, sendTelegramMessage, appBaseUrl } from "@/lib/telegram/client";
 
 async function loadSlipItem(userNik: string, year: number, month: number) {
@@ -25,7 +26,7 @@ export async function sendSlipPdf(userNik: string, chatId: string) {
   doc.text(`NIK: ${user.nik}`, 14, 46);
   doc.text(`PT: ${user.company ?? "-"}`, 14, 54);
   doc.text(`Gaji pokok: Rp ${Math.round(item.gajiPokok).toLocaleString("id-ID")}`, 14, 66);
-  doc.text(`Hari masuk: ${item.workDays.used} dari ${item.standardWorkDays} hari`, 14, 74);
+  doc.text(`Hari masuk: ${formatWorkDays(item.workDays, item.standardWorkDays)} hari`, 14, 74);
   const rp = (n: number) => `Rp ${Math.round(n).toLocaleString("id-ID")}`;
   const lines: [string, number][] = [
     ["Upah hari lebih", item.extraPay],
