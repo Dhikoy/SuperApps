@@ -10,6 +10,7 @@ import {
   voidSale,
   type SaleInput,
 } from "@/lib/pos-sales";
+import { formatPosSyncMessage } from "@/lib/pos-sync-message";
 
 /**
  * Tarik struk penjualan dari aplikasi POS outlet (Laravel, auth Sanctum).
@@ -32,8 +33,11 @@ export type PosSyncResult = {
   ok: boolean;
   days: number;
   sales: number;
+  completedSales: number;
+  pendingSales: number;
   changedSales: number;
   voided: number;
+  voidSales: number;
   created: number;
   updated: number;
   unchanged: number;
@@ -179,8 +183,11 @@ async function syncSource(source: PosSource, days: number, actor: string): Promi
     ok: false,
     days,
     sales: 0,
+    completedSales: 0,
+    pendingSales: 0,
     changedSales: 0,
     voided: 0,
+    voidSales: 0,
     created: 0,
     updated: 0,
     unchanged: 0,
@@ -254,6 +261,17 @@ async function syncSource(source: PosSource, days: number, actor: string): Promi
     _sum: { amount: true },
   });
   result.total = Math.round(totals._sum.amount ?? 0);
+
+  const windowCounts = await prisma.posSale.groupBy({
+    by: ["status"],
+    where: { outlet: source.outlet, saleDate: { gte: from, lte: to } },
+    _count: { _all: true },
+  });
+  const countOf = (status: string) => windowCounts.find((row) => row.status === status)?._count._all ?? 0;
+  result.completedSales = countOf("COMPLETED");
+  result.pendingSales = countOf("PENDING");
+  result.voidSales = countOf("VOID");
+  result.sales = result.completedSales + result.pendingSales + result.voidSales;
   result.ok = result.errors.length === 0;
   return result;
 }
@@ -275,8 +293,11 @@ export async function runPosSync(opts: { days?: number; outlet?: string } = {}):
         ok: false,
         days,
         sales: 0,
+        completedSales: 0,
+        pendingSales: 0,
         changedSales: 0,
         voided: 0,
+        voidSales: 0,
         created: 0,
         updated: 0,
         unchanged: 0,
@@ -291,7 +312,7 @@ export async function runPosSync(opts: { days?: number; outlet?: string } = {}):
         type: `POS_SYNC:${source.outlet}`,
         status: result.ok ? "SUCCESS" : "FAILED",
         message: result.ok
-          ? `${days} hari: ${result.sales} struk (${result.changedSales} berubah, ${result.voided} void)`
+          ? formatPosSyncMessage(days, result.sales, result.completedSales, result.pendingSales, result.voidSales, result.changedSales)
           : result.errors.slice(0, 3).join(" | "),
         payload: JSON.stringify(result),
       },

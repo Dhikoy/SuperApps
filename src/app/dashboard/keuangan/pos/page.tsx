@@ -101,9 +101,9 @@ export default function PosPage() {
       setSyncMessage(typeof body.error === "string" ? body.error : "Sync gagal");
     } else {
       const parts = (body.results ?? []).map(
-        (r: { outlet: string; ok: boolean; sales: number; changedSales: number; voided: number; errors: string[] }) =>
+        (r: { outlet: string; ok: boolean; sales: number; completedSales?: number; pendingSales?: number; voidSales?: number; changedSales: number; voided: number; errors: string[] }) =>
           r.ok
-            ? `${r.outlet}: ${r.sales} struk, ${r.changedSales} baru/berubah${r.voided ? `, ${r.voided} void` : ""}`
+            ? `${r.outlet}: ${r.sales} struk, ${r.completedSales ?? 0} sah${r.pendingSales ? `, ${r.pendingSales} pending` : ""}, ${r.voidSales ?? r.voided} void, ${r.changedSales} berubah`
             : `${r.outlet}: gagal — ${r.errors[0] ?? "tidak diketahui"}`
       );
       setSyncMessage(parts.join(" · "));
