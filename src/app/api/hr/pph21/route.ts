@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireHrApi, requireHrSensitiveApi } from "@/lib/hr-auth";
 import { calcPph21Monthly } from "@/lib/pph21";
 import { hasPermission } from "@/lib/roles";
+import { SALARY_ORDER, salaryAt } from "@/lib/salary";
 
 export async function GET() {
   const auth = await requireHrSensitiveApi();
@@ -14,7 +15,7 @@ export async function GET() {
         select: {
           name: true,
           company: true,
-          salaries: { orderBy: { effectiveFrom: "desc" }, take: 1 },
+          salaries: { orderBy: [...SALARY_ORDER] },
         },
       },
     },
@@ -23,7 +24,7 @@ export async function GET() {
   const canSeeSalary = hasPermission(auth.session.role, "payroll:view");
   const rows = profiles.map(({ user: { salaries, ...user }, ...p }) => {
     if (!canSeeSalary) return { ...p, user, gajiPokok: null, calc: null };
-    const gaji = salaries[0]?.gajiPokok ?? 0;
+    const gaji = salaryAt(salaries, new Date());
     return { ...p, user, gajiPokok: gaji, calc: calcPph21Monthly(gaji, p.ptkpStatus) };
   });
 

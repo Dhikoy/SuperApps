@@ -1,5 +1,7 @@
 import { TASK_STATUS_LABELS } from "@/lib/tasks-shared";
 import { prisma } from "@/lib/prisma";
+import { loadAnnualLeave } from "@/lib/annual-leave";
+import { loadWorkDays } from "@/lib/payroll-data";
 import { hasPermission, type Role } from "@/lib/roles";
 import { getJakartaTodayStart } from "@/lib/timezone";
 import { resolvePresensiForUser, standardClockInFromConfig } from "@/lib/resolve-presensi";
@@ -13,23 +15,9 @@ export async function getAnnualLeaveRemaining(nik: string) {
   const year = Number(
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric" }).format(new Date())
   );
-  const leaves = await prisma.leaveRequest.findMany({
-    where: { userId: nik, approvalStatus: "APPROVED", leaveType: { in: ["Cuti Tahunan", "cuti tahunan"] } },
-    select: { startDate: true, endDate: true },
-  });
-  let used = 0;
-  for (const leave of leaves) {
-    const cur = new Date(leave.startDate);
-    const end = leave.endDate;
-    while (cur <= end) {
-      const y = Number(
-        new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric" }).format(cur)
-      );
-      if (y === year) used += 1;
-      cur.setDate(cur.getDate() + 1);
-    }
-  }
-  return { year, quota: 12, used, remaining: Math.max(0, 12 - used) };
+  const annual = await loadAnnualLeave(nik);
+  const used = annual.used.get(year) ?? 0;
+  return { year, quota: annual.quota, used, remaining: Math.max(0, annual.quota - used) };
 }
 
 export async function sendCutiBalance(chatId: string, nik: string) {
@@ -54,6 +42,8 @@ export async function sendHariIni(chatId: string, user: UserRef) {
     shiftLine = `Shift: ${p.schedule?.shiftName ?? "Default"} (${cin}–${cout})`;
   }
   const att = await prisma.attendance.findFirst({ where: { userId: user.id, date: today } });
+  const { rolling, isWorkDay } = (await loadWorkDays())(user.company);
+  const noAttendance = rolling || isWorkDay(today) ? "Belum clock in" : "Hari libur";
   const leaveBal = await getAnnualLeaveRemaining(user.nik);
   const myTasks = await prisma.task.count({
     where: { assigneeId: user.nik, status: { not: "DONE" } },
@@ -88,7 +78,7 @@ export async function sendHariIni(chatId: string, user: UserRef) {
     chatId,
     `📋 Ringkasan hari ini — ${user.name}\n` +
       `${shiftLine}\n` +
-      `Absensi: ${att ? `Masuk ${att.clockInTime ?? "—"} · Pulang ${att.clockOutTime ?? "belum"} · ${att.status}` : "Belum clock in"}\n` +
+      `Absensi: ${att ? `Masuk ${att.clockInTime ?? "—"} · Pulang ${att.clockOutTime ?? "belum"} · ${att.status}` : noAttendance}\n` +
       `Cuti tahunan sisa: ${leaveBal.remaining} hari\n` +
       `Cuti menunggu: ${pendingLeave}\n` +
       `Task aktif: ${myTasks}` +

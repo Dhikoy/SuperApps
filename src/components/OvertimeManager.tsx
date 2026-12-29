@@ -33,7 +33,7 @@ const STATUS_CLASS: Record<string, string> = {
   REJECTED: "bg-red-50 text-red-700",
 };
 
-const EMPTY_FORM = { date: "", startTime: "", endTime: "", hours: "", description: "", remarks: "" };
+const EMPTY_FORM = { date: "", startTime: "", endTime: "", hours: "", description: "", remarks: "", type: "" };
 
 function hoursBetween(start: string, end: string) {
   const [sh, sm] = start.split(":").map(Number);
@@ -140,6 +140,7 @@ export function OvertimeManager({ canManage, employees }: { canManage: boolean; 
         endTime: form.endTime || null,
         description: form.description || null,
         remarks: form.remarks || null,
+        type: form.type || undefined,
         ...(forEmployees ? { userIds: [...selected] } : {}),
       }),
     });
@@ -178,6 +179,20 @@ export function OvertimeManager({ canManage, employees }: { canManage: boolean; 
     loadOvertimes();
   }
 
+  async function handleType(id: string, type: string) {
+    setError("");
+    const res = await fetch(`/api/payroll/overtime/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Gagal mengubah tarif lembur");
+    }
+    loadOvertimes();
+  }
+
   const allVisibleSelected = visibleEmployees.length > 0 && visibleEmployees.every((e) => selected.has(e.nik));
 
   return (
@@ -185,7 +200,7 @@ export function OvertimeManager({ canManage, employees }: { canManage: boolean; 
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-slate-900">{canManage ? "Lembur Karyawan" : "Pengajuan Lembur"}</h1>
         <p className="text-slate-500 mt-1 text-sm">
-          Tarif per jam = gaji pokok ÷ 173 · Hari kerja ×1 · Libur nasional ×2 — isi jam mulai/selesai & detail pekerjaan
+          Tarif per jam = gaji pokok ÷ 173 · Hari kerja ×1 · Libur nasional ×2{canManage && " (bisa diganti per lembur)"} — isi jam mulai/selesai & detail pekerjaan
         </p>
       </div>
 
@@ -268,6 +283,21 @@ export function OvertimeManager({ canManage, employees }: { canManage: boolean; 
             <label className="block text-xs font-medium text-slate-500 mb-1">Jam Selesai</label>
             <input type="time" value={form.endTime} onChange={(e) => updateTime("endTime", e.target.value)} className="input-field" />
           </div>
+          {canManage && (
+            <div>
+              <label htmlFor="overtime-type" className="block text-xs font-medium text-slate-500 mb-1">Tarif Lembur</label>
+              <select
+                id="overtime-type"
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value })}
+                className="input-field"
+              >
+                <option value="">Otomatis (×2 hanya tanggal merah)</option>
+                <option value="WEEKDAY">Hari biasa ×1</option>
+                <option value="HOLIDAY">Hari libur ×2</option>
+              </select>
+            </div>
+          )}
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-500 mb-1">Detail Pekerjaan Lembur</label>
@@ -354,7 +384,19 @@ export function OvertimeManager({ canManage, employees }: { canManage: boolean; 
                   >
                     {plainTextFromHtml(ot.description ?? ot.remarks ?? "") || "-"}
                   </td>
-                  <td className="px-4 py-3">{ot.type === "HOLIDAY" ? "Libur ×2" : "Kerja ×1"}</td>
+                  <td className="px-4 py-3">
+                    {canManage && ot.approvalStatus !== "REJECTED" ? (
+                      <select
+                        value={ot.type}
+                        onChange={(e) => handleType(ot.id, e.target.value)}
+                        aria-label={`Tarif lembur ${ot.user.name}`}
+                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="WEEKDAY">Kerja ×1</option>
+                        <option value="HOLIDAY">Libur ×2</option>
+                      </select>
+                    ) : ot.type === "HOLIDAY" ? "Libur ×2" : "Kerja ×1"}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASS[ot.approvalStatus] ?? ""}`}>
                       {STATUS_LABEL[ot.approvalStatus] ?? ot.approvalStatus}

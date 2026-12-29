@@ -135,7 +135,7 @@ export async function StaffDashboard({ session }: { session: SessionUser }) {
 
             <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-200 pt-5 sm:grid-cols-2">
               {data.leaveSummaries.map((summary, i) => {
-                const usedPct = Math.min(100, (summary.annualUsed / summary.annualQuota) * 100);
+                const usedPct = summary.annualQuota ? Math.min(100, (summary.annualUsed / summary.annualQuota) * 100) : 100;
                 return (
                   <div
                     key={summary.year}

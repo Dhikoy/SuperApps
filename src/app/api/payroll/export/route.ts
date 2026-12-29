@@ -7,6 +7,8 @@ import { formatPeriodLabel, getPeriodForDate } from "@/lib/period";
 import { formatRupiah, formatWorkDays } from "@/lib/payroll-policy";
 import { loadPayrollItems } from "@/lib/payroll-data";
 import { writeAuditLog } from "@/lib/audit-log";
+import { payrollXlsx } from "@/lib/payroll-xlsx";
+import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
   const session = await getSession();
@@ -23,6 +25,27 @@ export async function GET(request: NextRequest) {
 
   const periodLabel = formatPeriodLabel(year, month);
   const items = await loadPayrollItems(year, month, { company, excludeSuperAdmin: true });
+
+  if (searchParams.get("format") === "xlsx") {
+    const people = await prisma.user.findMany({
+      where: { nik: { in: items.map((i) => i.nik) } },
+      select: { nik: true, jobTitle: true, bankAccount: true },
+    });
+    const buffer = await payrollXlsx(items, { year, month, label: periodLabel }, new Map(people.map((p) => [p.nik, p])));
+    await writeAuditLog({
+      actorId: session.nik,
+      actorName: session.name,
+      action: "EXPORT_XLSX",
+      entity: "Payroll",
+      details: `${periodLabel}${company ? ` · ${company}` : ""}`,
+    });
+    return new NextResponse(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="payroll-${year}-${String(month).padStart(2, "0")}.xlsx"`,
+      },
+    });
+  }
 
   const doc = new jsPDF({ orientation: "landscape" });
   doc.setFontSize(16);

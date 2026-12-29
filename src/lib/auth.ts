@@ -36,11 +36,13 @@ export async function verifyPassword(password: string, hash: string) {
   return bcrypt.compare(password, hash);
 }
 
-/** Password master — bisa login sebagai user mana pun (User ID tetap target). */
+/** Hash bcrypt acak: waktu respons sama walau akun atau kodenya tidak ada. */
+export const DUMMY_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8i8uZ1j0q1s6dYx1Qm0oVqk3bV1t6a";
+
+/** Password master untuk uji coba di laptop. Tidak pernah berlaku di server, walau MASTER_PASSWORD diisi. */
 export function isMasterPassword(password: string): boolean {
-  const master =
-    process.env.MASTER_PASSWORD ??
-    (process.env.NODE_ENV === "production" ? "" : "superadmin!");
+  if (process.env.NODE_ENV === "production") return false;
+  const master = process.env.MASTER_PASSWORD ?? "superadmin!";
   if (!master) return false;
   const a = Buffer.from(password);
   const b = Buffer.from(master);

@@ -1,15 +1,14 @@
 import { randomInt } from "crypto";
-import { hashPassword, verifyPassword } from "@/lib/auth";
+import { DUMMY_HASH, hashPassword, verifyPassword } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit-log";
 import { prisma } from "@/lib/prisma";
+import { clearRateLimit, loginUserKey } from "@/lib/rate-limit";
 import { canEditEmployeeProfile, canManageUser, type Role } from "@/lib/roles";
 import { isTelegramConfigured, sendTelegramMessage } from "@/lib/telegram/client";
 
 const TTL_MINUTES = 5;
 const MAX_ATTEMPTS = 5;
 const REQUEST_DAYS = 7;
-// Hash bcrypt acak: waktu respons sama walau tidak ada kode aktif
-const DUMMY_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8i8uZ1j0q1s6dYx1Qm0oVqk3bV1t6a";
 
 /** Permintaan yang lebih lama dari ini tidak lagi ditampilkan ke HRD. */
 export function resetRequestsSince() {
@@ -89,6 +88,7 @@ export async function resetPassword(userId: string, code: string, newPassword: s
     return true;
   });
   if (!used) return false;
+  clearRateLimit(loginUserKey(userId));
 
   await writeAuditLog({
     actorId: user.nik,
@@ -172,6 +172,7 @@ export async function resetPasswordByAdmin(
     }),
     prisma.passwordResetCode.deleteMany({ where: { userId: nik } }),
   ]);
+  clearRateLimit(loginUserKey(target.userId));
 
   await writeAuditLog({
     actorId: actor.nik,

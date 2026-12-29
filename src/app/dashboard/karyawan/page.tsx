@@ -35,6 +35,7 @@ export default async function KaryawanPage() {
     flexibleAttendance: boolean;
     attendanceExempt: boolean;
     bmcgMeal: boolean;
+    annualLeaveQuota: number;
     crossOfficeDays: { date: Date }[];
     avatarPath: string | null;
     passwordResetRequestedAt: Date | null;
@@ -55,6 +56,7 @@ export default async function KaryawanPage() {
         flexibleAttendance: true,
         attendanceExempt: true,
         bmcgMeal: true,
+        annualLeaveQuota: true,
         crossOfficeDays: {
           where: { date: { gte: getJakartaTodayStart() } },
           select: { date: true },

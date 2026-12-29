@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { createSession, isMasterPassword, verifyPassword } from "@/lib/auth";
+import { createSession, DUMMY_HASH, isMasterPassword, verifyPassword } from "@/lib/auth";
 import type { Role } from "@/lib/roles";
 import { hasPermission } from "@/lib/roles";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  checkRateLimit,
+  clearRateLimit,
+  getClientIp,
+  LOGIN_USER_LIMIT,
+  loginUserKey,
+  releaseRateLimit,
+} from "@/lib/rate-limit";
 import { writeAuditLog } from "@/lib/audit-log";
 
 function loginRedirect(role: Role) {
@@ -15,8 +22,8 @@ function loginRedirect(role: Role) {
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = getClientIp(request);
-    if (!checkRateLimit(`login:${ip}`, 15, 60_000)) {
+    const ipKey = `login:${getClientIp(request)}`;
+    if (!checkRateLimit(ipKey, 15, 60_000)) {
       return NextResponse.json(
         { error: "Terlalu banyak percobaan login. Coba lagi dalam 1 menit." },
         { status: 429 }
@@ -36,15 +43,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "User ID dan password wajib diisi" }, { status: 400 });
     }
 
-    const normalized = String(userId).trim().toLowerCase();
+    const normalized = String(userId).trim().toLowerCase().slice(0, 50);
+    // Dihitung sebelum password dicek, supaya tebakan paralel tidak melewati batas
+    const userKey = loginUserKey(normalized);
+    if (!checkRateLimit(userKey, LOGIN_USER_LIMIT.max, LOGIN_USER_LIMIT.windowMs)) {
+      return NextResponse.json(
+        { error: "Terlalu banyak password salah untuk akun ini. Coba lagi 15 menit lagi, atau pakai Lupa password." },
+        { status: 429 }
+      );
+    }
+
     const user = await prisma.user.findUnique({ where: { userId: normalized } });
     const usedMasterPassword = isMasterPassword(password);
-    const passwordOk =
-      user && ((await verifyPassword(password, user.password)) || usedMasterPassword);
+    // Tetap membandingkan walau akun tidak ada, supaya User ID tidak bisa ditebak dari lamanya respons
+    const passwordOk = (await verifyPassword(String(password), user?.password ?? DUMMY_HASH)) || usedMasterPassword;
 
     if (!user || !passwordOk) {
       return NextResponse.json({ error: "User ID atau password salah" }, { status: 401 });
     }
+    // Login berhasil tidak dihitung: satu kantor memakai satu alamat internet
+    clearRateLimit(userKey);
+    releaseRateLimit(ipKey);
 
     // Sudah ingat passwordnya sendiri: permintaan reset tidak perlu lagi dilihat HRD
     if (user.passwordResetRequestedAt && !usedMasterPassword) {

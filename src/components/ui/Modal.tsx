@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
 export function Modal({
@@ -9,6 +10,7 @@ export function Modal({
   children,
   wide = false,
   size,
+  dismissable = false,
 }: {
   title: string;
   subtitle: string;
@@ -19,9 +21,21 @@ export function Modal({
   wide?: boolean;
   /** "xl" untuk detail berisi beberapa kolom */
   size?: "xl";
+  /** Isinya hanya dilihat (bukan form): bisa ditutup lewat Esc atau klik di luar */
+  dismissable?: boolean;
 }) {
+  useEffect(() => {
+    if (!dismissable || !onClose) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dismissable, onClose]);
+
   return createPortal(
-    <div className="fixed inset-0 z-[150] flex items-end justify-center bg-slate-900/30 p-4 backdrop-blur-sm sm:items-center">
+    <div
+      onClick={dismissable ? (e) => e.target === e.currentTarget && onClose?.() : undefined}
+      className="fixed inset-0 z-[150] flex items-end justify-center bg-slate-900/30 p-4 backdrop-blur-sm sm:items-center"
+    >
       <div
         role="dialog"
         aria-modal="true"

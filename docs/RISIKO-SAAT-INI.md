@@ -101,4 +101,4 @@ Terkait:
 ## Catatan lain (bukan risiko keamanan)
 
 - Batas percobaan login & lupa password disimpan di memori aplikasi, jadi ter-reset setiap kali aplikasi restart. Cukup untuk satu server.
-- Password master hanya aktif di production bila `MASTER_PASSWORD` diisi di `.env` server. Pastikan baris itu **tidak** diisi di server, atau gunakan password yang sangat panjang.
+- Password master tidak berlaku di production, walau `MASTER_PASSWORD` diisi di `.env` server. Untuk membantu karyawan yang lupa password, pakai Reset password di Master Karyawan.

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
-import { MONTHS_ID } from "@/lib/period";
+import { getPeriodForDate, getPeriodShortLabel, MONTHS_ID } from "@/lib/period";
 import { formatRupiah, formatWorkDays } from "@/lib/payroll-policy";
 import { CompanySelect } from "@/components/CompanySelect";
 import { PayrollStatusBadge } from "@/components/PayrollStatusBadge";
@@ -20,6 +20,7 @@ type PayrollItem = {
   userId: string;
   company: string | null;
   gajiPokok: number;
+  salaryHistory: { gajiPokok: number; effectiveFrom: string }[];
   policy: { company: string; standardWorkDays: number; calculationMode: string } | null;
   overtime: { totalHours: number; tunjanganLembur: number };
   totalGaji: number;
@@ -148,14 +149,19 @@ export default function PayrollPage() {
 
   async function handleSetSalary(e: React.FormEvent) {
     e.preventDefault();
+    setPostMsg("");
     const res = await fetch("/api/payroll/salary", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         userId: salaryForm.userId,
         gajiPokok: Number(salaryForm.gajiPokok),
+        year,
+        month,
       }),
     });
+    const data = await res.json().catch(() => ({}));
+    setPostMsg(data.message ?? data.error ?? "Gagal menyimpan gaji pokok");
     if (res.ok) {
       setSalaryForm({ userId: "", gajiPokok: "" });
       setReloadKey((k) => k + 1);
@@ -189,17 +195,20 @@ export default function PayrollPage() {
           {postMsg && <p className="text-sm text-blue-600 mt-1">{postMsg}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              const params = new URLSearchParams({ year: String(year), month: String(month) });
-              if (company) params.set("company", company);
-              window.open(`/api/payroll/export?${params}`, "_blank");
-            }}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium hover:bg-slate-50"
-          >
-            Export PDF
-          </button>
+          {(["xlsx", "pdf"] as const).map((format) => (
+            <button
+              key={format}
+              type="button"
+              onClick={() => {
+                const params = new URLSearchParams({ year: String(year), month: String(month), format });
+                if (company) params.set("company", company);
+                window.open(`/api/payroll/export?${params}`, "_blank");
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium hover:bg-slate-50"
+            >
+              Export {format === "xlsx" ? "Excel" : "PDF"}
+            </button>
+          ))}
           <AccountSelect
             value={postCashAccount}
             onChange={setPostCashAccount}
@@ -317,6 +326,10 @@ export default function PayrollPage() {
         <button type="submit" className="rounded-lg bg-[#1a2332] px-4 py-2 text-sm font-medium text-white">
           Simpan
         </button>
+        <p className="basis-full text-xs text-slate-500">
+          Berlaku mulai <strong className="font-semibold text-slate-700">{getPeriodShortLabel(year, month)}</strong> dan seterusnya.
+          Periode sebelumnya tetap memakai gaji lama. Untuk bulan lain, ganti periodenya di atas dulu.
+        </p>
       </form>
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -497,6 +510,21 @@ function PayrollDetail({
             <span>Sebelum potongan</span>
             <span>{formatRupiah(item.grossPay)}</span>
           </div>
+          {item.salaryHistory.length > 1 && (
+            <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <p className="mb-1 font-semibold text-slate-700">Riwayat gaji pokok</p>
+              {item.salaryHistory.map((s, i) => {
+                const from = getPeriodForDate(new Date(s.effectiveFrom));
+                const isFirst = i === item.salaryHistory.length - 1;
+                return (
+                  <div key={s.effectiveFrom} className="flex justify-between gap-3">
+                    <span>{isFirst ? "Gaji awal" : `Mulai ${getPeriodShortLabel(from.year, from.month)}`}</span>
+                    <span>{formatRupiah(s.gajiPokok)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {!item.policy && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
               Karyawan ini belum punya PT, jadi gajinya belum bisa dihitung. Isi PT-nya di Master Karyawan.
