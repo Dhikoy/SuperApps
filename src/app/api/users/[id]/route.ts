@@ -21,6 +21,7 @@ const BASE_USER_SELECT = {
   flexibleAttendance: true,
   attendanceExempt: true,
   bmcgMeal: true,
+  annualLeaveQuota: true,
 } as const;
 
 /** Tanda yang diatur HR di Master Karyawan: [aksi audit, keterangan aktif, keterangan nonaktif] */
@@ -56,6 +57,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     body.homeAddress !== undefined ||
     body.phone !== undefined ||
     body.flexibleAttendance !== undefined ||
+    body.annualLeaveQuota !== undefined ||
     body.userId !== undefined ||
     body.jobTitle !== undefined;
 
@@ -121,6 +123,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     data.flexibleAttendance = Boolean(body.flexibleAttendance);
   }
 
+  if (body.annualLeaveQuota !== undefined) {
+    const quota = body.annualLeaveQuota;
+    if (!Number.isInteger(quota) || quota < 0 || quota > 365) {
+      return NextResponse.json({ error: "Jatah cuti harus angka bulat 0–365" }, { status: 400 });
+    }
+    data.annualLeaveQuota = quota;
+  }
+
   for (const flag of ["attendanceExempt", "bmcgMeal"] as const) {
     if (body[flag] === undefined) continue;
     if (!canSetAttendanceExempt(session.role)) {
@@ -160,6 +170,17 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     data,
     select: BASE_USER_SELECT,
   });
+
+  if (user.annualLeaveQuota !== target.annualLeaveQuota) {
+    await writeAuditLog({
+      actorId: session.nik,
+      actorName: session.name,
+      action: "UPDATE_LEAVE_QUOTA",
+      entity: "User",
+      entityId: nik,
+      details: `${target.name}: jatah cuti ${target.annualLeaveQuota} → ${user.annualLeaveQuota} hari`,
+    });
+  }
 
   return NextResponse.json({
     ...user,

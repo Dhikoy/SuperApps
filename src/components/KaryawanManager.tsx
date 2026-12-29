@@ -25,6 +25,7 @@ type UserRow = {
   flexibleAttendance?: boolean;
   attendanceExempt?: boolean;
   bmcgMeal?: boolean;
+  annualLeaveQuota?: number;
   /** Tanggal (YYYY-MM-DD) boleh presensi bebas lokasi, mulai hari ini */
   crossOfficeDates?: string[];
   avatarUrl?: string | null;
@@ -32,7 +33,7 @@ type UserRow = {
   createdAt: string;
 } & UserProfileFields;
 
-type ProfileDraft = UserProfileFields & { name: string; jobTitle: string; flexibleAttendance: boolean; userId: string };
+type ProfileDraft = UserProfileFields & { name: string; jobTitle: string; flexibleAttendance: boolean; userId: string; annualLeaveQuota: string };
 
 type CreateForm = {
   name: string;
@@ -103,6 +104,7 @@ export function KaryawanManager({
   const [updatingNik, setUpdatingNik] = useState<string | null>(null);
   const [deletingNik, setDeletingNik] = useState<string | null>(null);
   const [resetTarget, setResetTarget] = useState<{ user: UserRow; done?: boolean; error?: string } | null>(null);
+  const [photoUser, setPhotoUser] = useState<UserRow | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [resetting, setResetting] = useState(false);
   const [transferPrompt, setTransferPrompt] = useState<{
@@ -123,6 +125,7 @@ export function KaryawanManager({
     phone: null,
     flexibleAttendance: false,
     userId: "",
+    annualLeaveQuota: "12",
   });
   const [crossOfficeNik, setCrossOfficeNik] = useState<string | null>(null);
   const crossOfficeUser = users.find((u) => u.nik === crossOfficeNik) ?? null;
@@ -199,6 +202,7 @@ export function KaryawanManager({
       phone: user.phone ?? "",
       flexibleAttendance: user.flexibleAttendance ?? false,
       userId: user.userId,
+      annualLeaveQuota: String(user.annualLeaveQuota ?? 12),
     });
   }
 
@@ -227,6 +231,7 @@ export function KaryawanManager({
         phone: profileDraft.phone || null,
         flexibleAttendance: profileDraft.flexibleAttendance,
         userId: profileDraft.userId.trim() || undefined,
+        annualLeaveQuota: Number(profileDraft.annualLeaveQuota),
       }),
     });
 
@@ -252,6 +257,7 @@ export function KaryawanManager({
                 phone: data.phone,
                 flexibleAttendance: data.flexibleAttendance ?? false,
                 userId: data.userId ?? u.userId,
+                annualLeaveQuota: data.annualLeaveQuota,
               }
             : u
         )
@@ -572,6 +578,24 @@ export function KaryawanManager({
         </div>
       )}
 
+      {photoUser && (
+        <Modal
+          dismissable
+          title={photoUser.name}
+          subtitle={[formatJobTitle(photoUser.jobTitle), photoUser.company].filter(Boolean).join(" · ")}
+          onClose={() => setPhotoUser(null)}
+        >
+          <Avatar
+            name={photoUser.name}
+            src={photoUser.avatarUrl}
+            className="mx-auto aspect-square w-full max-w-xs rounded-2xl gradient-brand text-8xl font-bold text-white"
+          />
+          <p className="text-center text-xs text-slate-500">
+            {!photoUser.avatarUrl && "Belum ada foto profil · "}NIK {photoUser.nik} · @{photoUser.userId}
+          </p>
+        </Modal>
+      )}
+
       {resetTarget && (
         <Modal
           title="Reset password"
@@ -706,6 +730,19 @@ export function KaryawanManager({
                   className={`${INPUT_CLASS} mt-1 font-mono`}
                 />
               </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Jatah cuti tahunan (hari kerja)
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  step={1}
+                  required
+                  value={profileDraft.annualLeaveQuota}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, annualLeaveQuota: e.target.value })}
+                  className={`${INPUT_CLASS} mt-1`}
+                />
+              </label>
               <label className="block text-xs font-medium text-slate-600 sm:col-span-2">
                 Alamat rumah
                 <textarea
@@ -767,16 +804,16 @@ export function KaryawanManager({
 
       <SearchableList placeholder="Cari nama, NIK, user ID, PT, jabatan…">
       <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-          <table className="w-full text-sm table-responsive">
+          <table className="w-full table-fixed text-sm table-responsive">
             <thead>
               <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-100">
-                <th className="w-[11%] px-3 py-3 font-medium">NIK</th>
-                <th className="w-[38%] px-3 py-3 font-medium">Nama</th>
-                <th className="w-[7%] px-3 py-3 font-medium">PT</th>
-                <th className="w-[14%] px-3 py-3 font-medium">User ID</th>
-                <th className="w-[16%] px-3 py-3 font-medium">Role</th>
+                <th className="w-[17%] px-3 py-3 font-medium">NIK</th>
+                <th className="w-[29%] px-3 py-3 font-medium">Nama</th>
+                <th className="w-[9%] px-3 py-3 font-medium">PT</th>
+                <th className="w-[13%] px-3 py-3 font-medium">User ID</th>
+                <th className="w-[19%] px-3 py-3 font-medium">Role</th>
                 {(canManage || canEditProfile || canViewProfile) && (
-                  <th className="w-[14%] px-3 py-3 font-medium text-right">Aksi</th>
+                  <th className="w-[13%] px-3 py-3 font-medium text-right">Aksi</th>
                 )}
               </tr>
             </thead>
@@ -815,11 +852,19 @@ export function KaryawanManager({
                       </td>
                       <td data-label="Nama" className="px-3 py-3 font-medium text-slate-900 min-w-0">
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <Avatar
-                            name={user.name}
-                            src={user.avatarUrl}
-                            className="h-10 w-10 shrink-0 rounded-full gradient-brand text-sm font-bold text-white"
-                          />
+                          <button
+                            type="button"
+                            onClick={() => setPhotoUser(user)}
+                            aria-label={`Lihat foto ${user.name}`}
+                            title="Lihat foto"
+                            className="shrink-0 cursor-zoom-in rounded-full transition hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#503200]/40"
+                          >
+                            <Avatar
+                              name={user.name}
+                              src={user.avatarUrl}
+                              className="h-10 w-10 rounded-full gradient-brand text-sm font-bold text-white"
+                            />
+                          </button>
                           <div className="min-w-0">
                             <div className="truncate" title={user.name}>
                               {user.name}
@@ -871,7 +916,7 @@ export function KaryawanManager({
                             value={user.role}
                             disabled={updatingNik === user.nik}
                             onChange={(e) => handleRoleChange(user.nik, e.target.value as Role)}
-                            className="input-field !py-1 !px-2 text-[11px] !w-full max-w-full disabled:opacity-50"
+                            className="input-field !py-1 !px-2 !text-xs !w-full max-w-full disabled:opacity-50"
                           >
                             {assignableRoles
                               .filter((r) =>

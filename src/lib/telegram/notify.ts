@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { hasPermission, type Role } from "@/lib/roles";
 import { approveKeyboard, appBaseUrl, sendTelegramMessage } from "@/lib/telegram/client";
+import { annualLeaveWarning } from "@/lib/annual-leave";
 import { formatRupiah } from "@/lib/payroll-policy";
 // Setiap notifikasi di sini juga dikirim sebagai push PWA (bagi yang mengaktifkannya di Profil)
 import { pushToPermission, sendPush } from "@/lib/push";
@@ -114,16 +115,18 @@ export async function notifyLeaveSubmitted(leave: {
   });
   if (!requester) return;
 
+  const warning = await annualLeaveWarning(leave);
   const range = `${leave.startDate.toLocaleDateString("id-ID")} – ${leave.endDate.toLocaleDateString("id-ID")}`;
   const body =
     `📋 Pengajuan Cuti\n` +
     `${requester.name}${requester.company ? ` (${requester.company})` : ""}\n` +
-    `${leave.leaveType}\n${range}\n\n` +
-    `Web: ${appBaseUrl()}/dashboard/persetujuan`;
+    `${leave.leaveType}\n${range}\n` +
+    (warning ? `⚠️ ${warning}\n` : "") +
+    `\nWeb: ${appBaseUrl()}/dashboard/persetujuan`;
 
   const leavePush = {
     title: "Pengajuan cuti",
-    body: `${requester.name} — ${leave.leaveType}, ${range}`,
+    body: `${requester.name} — ${leave.leaveType}, ${range}${warning ? " (melebihi jatah cuti)" : ""}`,
     url: "/dashboard/persetujuan",
   };
   if (leave.needsAtasan && requester.supervisorId) await sendPush([requester.supervisorId], leavePush);
@@ -154,19 +157,22 @@ export async function notifyLeaveNeedsHrd(leave: {
   leaveType: string;
   startDate: Date;
   endDate: Date;
+  userId: string;
   userName: string;
   atasanName?: string;
 }) {
+  const warning = await annualLeaveWarning(leave);
   const hrds = await findUsersByPermission("leave:approve_hrd");
   const range = `${leave.startDate.toLocaleDateString("id-ID")} – ${leave.endDate.toLocaleDateString("id-ID")}`;
   const body =
     `📋 Cuti — tahap HRD (lanjutan thread)\n` +
     `${leave.userName}\n${leave.leaveType}\n${range}\n` +
+    (warning ? `⚠️ ${warning}\n` : "") +
     (leave.atasanName ? `Sudah disetujui atasan: ${leave.atasanName}\n` : "") +
     `\nWeb: ${appBaseUrl()}/dashboard/persetujuan`;
   await pushToPermission("leave:approve_hrd", {
     title: "Cuti menunggu HRD",
-    body: `${leave.userName} — ${leave.leaveType}, ${range}`,
+    body: `${leave.userName} — ${leave.leaveType}, ${range}${warning ? " (melebihi jatah cuti)" : ""}`,
     url: "/dashboard/persetujuan",
   });
   for (const h of hrds) {

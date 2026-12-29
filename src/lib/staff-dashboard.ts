@@ -3,9 +3,9 @@ import { avatarUrl } from "@/lib/avatar";
 import { formatDateId, formatJobTitle, serializeUserProfile } from "@/lib/user-profile";
 import { getCalendarMonthRange } from "@/lib/period";
 import { iterateJakartaDates } from "@/lib/workdays";
+import { loadAnnualLeave } from "@/lib/annual-leave";
+import { isAnnualLeave } from "@/lib/leave-shared";
 
-const ANNUAL_LEAVE_QUOTA = 12;
-const ANNUAL_LEAVE_TYPES = new Set(["Cuti Tahunan", "cuti tahunan"]);
 
 export type AttendanceDay = {
   clockIn: string | null;
@@ -64,14 +64,16 @@ function contractStatusLabel(type: string | undefined): string {
 const jakartaDateKey = (d: Date) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(d);
 
-/** Hari izin/cuti disetujui per jenis dalam satu tahun (WIB). */
+/** Hari izin/cuti disetujui per jenis dalam satu tahun (WIB). Cuti tahunan hanya hari kerja, sama dengan potongan jatahnya. */
 export function leaveDaysByType(
   leaves: { leaveType: string; startDate: Date; endDate: Date }[],
-  year: number
+  year: number,
+  isWorkDay: (day: Date) => boolean
 ): Map<string, number> {
   const byType = new Map<string, number>();
   for (const leave of leaves) {
     for (const day of iterateJakartaDates(leave.startDate, leave.endDate)) {
+      if (isAnnualLeave(leave.leaveType) && !isWorkDay(day)) continue;
       if (jakartaDateKey(day).startsWith(`${year}-`)) {
         byType.set(leave.leaveType, (byType.get(leave.leaveType) ?? 0) + 1);
       }
@@ -191,7 +193,8 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
   const rangeStart = getCalendarMonthRange(prevYear, prevMonth).start;
   const rangeEnd = getCalendarMonthRange(currentYear, currentMonth).end;
 
-  const [profile, attendances, leaves, violations] = await Promise.all([
+  const [annual, profile, attendances, leaves, violations] = await Promise.all([
+    loadAnnualLeave(nik),
     buildStaffProfile(nik),
     prisma.attendance.findMany({
       where: {
@@ -227,15 +230,14 @@ export async function buildStaffDashboardData(nik: string): Promise<StaffDashboa
   }));
 
   const leaveSummaries: LeaveYearSummary[] = [currentYear, currentYear - 1].map((year) => {
-    const byType = leaveDaysByType(leaves, year);
-    let annualUsed = 0;
-    for (const [type, n] of byType) if (ANNUAL_LEAVE_TYPES.has(type)) annualUsed += n;
+    const byType = leaveDaysByType(leaves, year, annual.isWorkDay);
+    const annualUsed = annual.used.get(year) ?? 0;
     return {
       year,
       totalUsed: [...byType.values()].reduce((a, b) => a + b, 0),
       annualUsed,
-      annualQuota: ANNUAL_LEAVE_QUOTA,
-      remainingAnnual: Math.max(0, ANNUAL_LEAVE_QUOTA - annualUsed),
+      annualQuota: annual.quota,
+      remainingAnnual: Math.max(0, annual.quota - annualUsed),
       byType: [...byType].map(([type, days]) => ({ type, days })).sort((a, b) => b.days - a.days),
     };
   });

@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { isActiveLeaveType } from "@/lib/leave-types";
 import { hasPermission } from "@/lib/roles";
 import { randomUUID } from "crypto";
-import { needsDoctorNote } from "@/lib/leave-shared";
+import { annualLeaveWarning } from "@/lib/annual-leave";
+import { leaveRangeError, needsDoctorNote } from "@/lib/leave-shared";
 import { saveSignedScan } from "@/lib/asset-transfer-file";
 
 export async function GET() {
@@ -52,6 +53,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Jenis cuti tidak valid atau sudah dinonaktifkan" }, { status: 400 });
   }
 
+  const rangeError = leaveRangeError(String(startDate), String(endDate));
+  if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 });
+
   const hasFile = doctorNote instanceof File && doctorNote.size > 0;
   if (needsDoctorNote(leaveType, String(startDate), String(endDate)) && !hasFile && !viaHrd) {
     return NextResponse.json(
@@ -94,5 +98,5 @@ export async function POST(request: NextRequest) {
     });
   });
 
-  return NextResponse.json(leave, { status: 201 });
+  return NextResponse.json({ ...leave, warning: await annualLeaveWarning(leave) }, { status: 201 });
 }

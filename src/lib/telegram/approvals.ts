@@ -105,6 +105,7 @@ export async function approveLeaveViaTelegram(id: string, actor: Actor, approved
       leaveType: leave.leaveType,
       startDate: leave.startDate,
       endDate: leave.endDate,
+      userId: leave.userId,
       userName: leave.user.name,
       atasanName: actor.name,
     });

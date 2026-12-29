@@ -10,9 +10,7 @@ import { getJakartaClockTime, getJakartaTodayStart } from "@/lib/timezone";
 import { appBaseUrl, sendTelegramMessage } from "@/lib/telegram/client";
 import { hasPermission, type Role } from "@/lib/roles";
 import { sendPush } from "@/lib/push";
-import { getDefaultPolicy } from "@/lib/payroll-policy";
-import { isWorkDay } from "@/lib/workdays";
-import { toDateKey } from "@/lib/holidays";
+import { loadWorkDays } from "@/lib/payroll-data";
 import { attendanceRequiredUserWhere } from "@/lib/attendance-scope";
 import type { TelegramSendOpts } from "@/lib/telegram/client";
 
@@ -45,21 +43,15 @@ export async function runTelegramAttendanceReminders() {
     },
     include: { officeLocation: true, workSchedule: true },
   });
-  // Push "belum clock in" hanya di hari kerja PT-nya (bukan libur nasional / akhir pekan MON_FRI)
-  const [holidays, policies] = await Promise.all([
-    prisma.publicHoliday.findMany({ select: { date: true } }),
-    prisma.payrollPolicy.findMany({ select: { company: true, workDaysPattern: true } }),
-  ]);
-  const holidayKeys = new Set(holidays.map((h) => toDateKey(h.date)));
-  const patternFor = (company: string | null) =>
-    (policies.find((p) => p.company === company)?.workDaysPattern ??
-      (company ? getDefaultPolicy(company)?.workDaysPattern : null) ??
-      "MON_FRI") as "MON_FRI" | "MON_SUN";
-  const isWorkDayFor = (company: string | null) => isWorkDay(today, patternFor(company), holidayKeys);
+  const workDaysOf = await loadWorkDays();
 
   let sent = 0;
 
   for (const user of users) {
+    // Sabtu, Minggu, dan tanggal merah tidak ada notifikasi absen, kecuali PT berlibur bergilir (LBB)
+    const { rolling, isWorkDay } = workDaysOf(user.company);
+    if (!rolling && !isWorkDay(today)) continue;
+
     const chatId = user.telegramChatId;
     const tg = (text: string, opts?: TelegramSendOpts) => (chatId ? sendTelegramMessage(chatId, text, opts) : null);
     if (!hasPermission(user.role as Role, "attendance:clock")) continue;
@@ -120,16 +112,14 @@ export async function runTelegramAttendanceReminders() {
     if (!attendance && nowMin >= lateMin && nowMin < lateMin + 2) {
       if (!(await alreadySent(user.nik, "late"))) {
         // Jadwal libur bergilir tidak tercatat di sistem, jadi karyawan yang libur diminta mengabaikan
-        const restNote = patternFor(user.company) === "MON_SUN" ? " Abaikan bila hari ini jadwal libur Anda." : "";
+        const restNote = rolling ? " Abaikan bila hari ini jadwal libur Anda." : "";
         await tg(`⚠️ Anda belum clock in dan sudah melewati toleransi telat (${LATE_TOLERANCE_MINUTES} menit setelah ${clockIn}).\nSegera /clockin atau absen di web.${restNote}`
         );
-        if (isWorkDayFor(user.company)) {
-          await sendPush([user.nik], {
-            title: "Anda belum clock in",
-            body: `Sudah lewat jam masuk (${clockIn}) + toleransi ${LATE_TOLERANCE_MINUTES} menit. Segera absen.${restNote}`,
-            url: "/dashboard/presensi/clock-in",
-          });
-        }
+        await sendPush([user.nik], {
+          title: "Anda belum clock in",
+          body: `Sudah lewat jam masuk (${clockIn}) + toleransi ${LATE_TOLERANCE_MINUTES} menit. Segera absen.${restNote}`,
+          url: "/dashboard/presensi/clock-in",
+        });
         await markSent(user.nik, "late");
         sent++;
       }

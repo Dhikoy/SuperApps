@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/roles";
-import { resolveOvertimeType } from "@/lib/payroll";
+import { isOvertimeType, resolveOvertimeType } from "@/lib/payroll";
 import { loadPolicyResolver } from "@/lib/payroll-data";
 import { toDateKey } from "@/lib/holidays";
-import type { OvertimeType } from "@/generated/prisma/client";
 
 const overtimeInclude = { user: { select: { name: true, userId: true, company: true } } } as const;
 
@@ -46,6 +45,11 @@ export async function POST(request: NextRequest) {
   }
 
   const canManage = hasPermission(session.role, "payroll:manage");
+  // Tarif ×1/×2 hanya bisa dipilih HR/keuangan; pengajuan karyawan mengikuti tanggalnya
+  const chosenType: unknown = canManage ? type || undefined : undefined;
+  if (chosenType !== undefined && !isOvertimeType(chosenType)) {
+    return NextResponse.json({ error: "Tarif lembur tidak valid" }, { status: 400 });
+  }
   const bulk = canManage && Array.isArray(userIds);
   const targetIds: string[] = bulk
     ? [...new Set((userIds as unknown[]).filter((id): id is string => typeof id === "string" && !!id))]
@@ -83,7 +87,7 @@ export async function POST(request: NextRequest) {
 
   const holidays = await prisma.publicHoliday.findMany();
   const holidayDates = new Set(holidays.map((h) => toDateKey(h.date)));
-  const resolvedType = resolveOvertimeType(overtimeDate, holidayDates, (type || undefined) as OvertimeType | undefined);
+  const resolvedType = resolveOvertimeType(overtimeDate, holidayDates, chosenType);
 
   // Lembur yang diinput HR/keuangan untuk karyawan dianggap sudah disetujui.
   const autoApprove = bulk;

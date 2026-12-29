@@ -86,6 +86,7 @@ export async function PATCH(
       leaveType: leave.leaveType,
       startDate: leave.startDate,
       endDate: leave.endDate,
+      userId: leave.userId,
       userName: leave.user.name,
       atasanName: session.name,
     });

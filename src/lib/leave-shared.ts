@@ -41,6 +41,16 @@ export function leaveDayCount(start: string | Date, end: string | Date) {
   return Number.isFinite(diff) ? diff + 1 : 0;
 }
 
+export const ANNUAL_LEAVE_TYPES = ["Cuti Tahunan", "cuti tahunan"];
+export const isAnnualLeave = (type: string) => ANNUAL_LEAVE_TYPES.includes(type);
+
+/** Pesan kesalahan rentang tanggal cuti; null bila benar. */
+export function leaveRangeError(start: string | Date, end: string | Date) {
+  const days = leaveDayCount(start, end);
+  if (days < 1) return "Tanggal cuti tidak valid: tanggal selesai tidak boleh sebelum tanggal mulai";
+  return days > 366 ? "Rentang cuti paling lama 1 tahun" : null;
+}
+
 /** Izin/sakit lebih dari 3 hari wajib surat keterangan dokter (unggah, atau kirim langsung ke HRD). */
 export function needsDoctorNote(leaveType: string, start: string | Date, end: string | Date) {
   return /sakit|izin/i.test(leaveType) && leaveDayCount(start, end) > 3;

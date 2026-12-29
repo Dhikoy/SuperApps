@@ -144,6 +144,8 @@ model User {
   attendanceExempt Boolean @default(false)
   /// Ditandai HR: kerja di BMCG, dapat uang makan otomatis di payroll (Rp400.000 per 26 hari masuk)
   bmcgMeal Boolean @default(false)
+  /// Jatah cuti tahunan (hari kerja per tahun), diatur HR
+  annualLeaveQuota Int @default(12)
   /// Nama file foto profil di data/avatars (null = tampil inisial)
   avatarPath    String?
   mustChangePassword Boolean @default(false)

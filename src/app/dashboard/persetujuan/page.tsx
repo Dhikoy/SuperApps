@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { PageHeader, AlertBanner, EmptyState, Card, StatusBadge } from "@/components/ui";
 import { hasPermission, hasAnyPermission, ATASAN_OVERRIDE_ROLES } from "@/lib/roles";
 import { getApprovalFlowLabel, getNextApprovalStageSync, requiresAtasanApprovalSync } from "@/lib/leave";
+import { annualLeaveWarning } from "@/lib/annual-leave";
 import { safeLeaveRequestsPending } from "@/lib/safe-db";
 import { ApprovalActions } from "./ApprovalActions";
 import { LeaveDocumentInfo } from "@/components/LeaveDocumentInfo";
@@ -37,6 +38,7 @@ export default async function PersetujuanPage() {
   }
 
   const { items: pending, dbError } = await getActionableLeaves(session.id, session.role);
+  const warnings = new Map(await Promise.all(pending.map(async (l) => [l.id, await annualLeaveWarning(l)] as const)));
   const isHrd = hasPermission(session.role, "leave:approve_hrd");
   const isAtasan = hasPermission(session.role, "leave:approve_atasan");
 
@@ -104,6 +106,11 @@ export default async function PersetujuanPage() {
                       </span>
                       <LeaveDocumentInfo leave={req} />
                     </div>
+                    {warnings.get(req.id) && (
+                      <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        ⚠️ {warnings.get(req.id)}
+                      </p>
+                    )}
                     {req.remarks && (
                       <p className="mt-3 text-sm text-slate-600 bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">
                         {req.remarks}

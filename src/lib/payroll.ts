@@ -10,7 +10,7 @@ import { isWorkDay, iterateJakartaDates, rollingRestDays } from "@/lib/workdays"
 /** Biaya transfer gaji (online), ditanggung perusahaan: ditambahkan ke gaji. */
 export const PAYROLL_ADMIN_FEE = 2_500;
 /** Tarif lembur per jam = gaji pokok ÷ 173 (semua PT, sesuai format HR). */
-const OVERTIME_DIVISOR = 173;
+export const OVERTIME_DIVISOR = 173;
 /** Uang makan karyawan BMCG: Rp400.000 untuk 26 hari masuk, dibayar per hari masuk. */
 export const BMCG_MEAL = { amount: 400_000, days: 26 };
 
@@ -170,6 +170,8 @@ export function calcOvertimePay(
     tunjanganLembur: Math.round(tunjanganLembur),
   };
 }
+
+export const isOvertimeType = (value: unknown): value is OvertimeType => value === "WEEKDAY" || value === "HOLIDAY";
 
 export function resolveOvertimeType(
   date: Date,

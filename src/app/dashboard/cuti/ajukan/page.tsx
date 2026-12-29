@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getApprovalFlowLabel, leaveDayCount, needsDoctorNote } from "@/lib/leave-shared";
+import { getApprovalFlowLabel, isAnnualLeave, leaveDayCount, leaveRangeError, needsDoctorNote } from "@/lib/leave-shared";
 import { INPUT_CLASS } from "@/components/ui";
 import { RichTextEditor } from "@/components/RichTextEditor";
 
 type LeaveTypeOption = { name: string; requiresAtasan: boolean };
+type Balance = { year: number; quota: number; remaining: number; days: number | null; warning: string | null };
 
 export default function AjukanCutiPage() {
   const router = useRouter();
@@ -22,6 +23,7 @@ export default function AjukanCutiPage() {
   const [loading, setLoading] = useState(false);
   const [loadingTypes, setLoadingTypes] = useState(true);
   const [error, setError] = useState("");
+  const [balance, setBalance] = useState<Balance | null>(null);
 
   useEffect(() => {
     fetch("/api/leave-types")
@@ -47,6 +49,19 @@ export default function AjukanCutiPage() {
       .finally(() => setLoadingTypes(false));
   }, []);
 
+  const annual = isAnnualLeave(form.leaveType);
+  useEffect(() => {
+    if (!annual) return;
+    const ctrl = new AbortController();
+    const params = new URLSearchParams({ start: form.startDate, end: form.endDate });
+    fetch(`/api/leave/balance?${params}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setBalance)
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [annual, form.startDate, form.endDate]);
+
+  const rangeError = form.startDate && form.endDate ? leaveRangeError(form.startDate, form.endDate) : null;
   const selected = leaveTypes.find((t) => t.name === form.leaveType);
   const noteRequired = Boolean(form.startDate && form.endDate) && needsDoctorNote(form.leaveType, form.startDate, form.endDate);
 
@@ -116,6 +131,23 @@ export default function AjukanCutiPage() {
             <input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} className={INPUT_CLASS} required />
           </div>
         </div>
+        {rangeError && <p className="text-sm text-red-600">{rangeError}</p>}
+        {annual && balance && !rangeError && (
+          <div
+            role="status"
+            className={`rounded-xl border p-3 text-sm ${
+              balance.warning ? "border-amber-200 bg-amber-50 text-amber-800" : "border-slate-200 bg-slate-50 text-slate-600"
+            }`}
+          >
+            <p>
+              Sisa cuti tahunan {balance.year}: <strong>{balance.remaining} dari {balance.quota} hari</strong>.
+              {balance.days !== null && <> Pengajuan ini memakai <strong>{balance.days} hari kerja</strong>.</>}
+            </p>
+            {balance.warning && (
+              <p className="mt-1">{balance.warning}. Tetap bisa diajukan, atasan dan HR akan melihat catatan ini.</p>
+            )}
+          </div>
+        )}
         {noteRequired && (
           <fieldset className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
             <legend className="px-1 text-sm font-semibold text-amber-800">Surat keterangan dokter (wajib)</legend>
@@ -152,7 +184,7 @@ export default function AjukanCutiPage() {
           />
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
-        <button type="submit" disabled={loading || loadingTypes || leaveTypes.length === 0} className="btn-primary w-full">
+        <button type="submit" disabled={loading || Boolean(rangeError) || loadingTypes || leaveTypes.length === 0} className="btn-primary w-full">
           {loading ? "Mengirim..." : "Ajukan"}
         </button>
       </form>

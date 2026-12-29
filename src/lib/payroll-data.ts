@@ -3,9 +3,10 @@ import { getDefaultPolicy, policyFromRecord, type PayrollPolicyConfig } from "@/
 import { buildPayrollLineItem, countRestDays, parseWaived, type PayrollAdjustmentAmounts } from "@/lib/payroll";
 import { getPeriodRange } from "@/lib/period";
 import { loadPenaltyPayrollMap } from "@/lib/penalty-store";
-import { startOfWeek } from "@/lib/workdays";
+import { isWorkDay, startOfWeek } from "@/lib/workdays";
 import { toDateKey } from "@/lib/holidays";
 import { avatarUrl } from "@/lib/avatar";
+import { SALARY_ORDER, salaryAt, salaryHistory } from "@/lib/salary";
 
 export type PolicyResolver = (company: string | null | undefined) => PayrollPolicyConfig | null;
 
@@ -21,6 +22,19 @@ export async function loadPolicyResolver(): Promise<PolicyResolver> {
 
 export async function loadPolicy(company: string | null | undefined) {
   return (await loadPolicyResolver())(company);
+}
+
+/** Hari kerja per PT. `rolling` = libur bergilir (LBB): Sabtu/Minggu hari kerja biasa, liburnya tidak tercatat di sistem. */
+export async function loadWorkDays() {
+  const [resolvePolicy, holidays] = await Promise.all([
+    loadPolicyResolver(),
+    prisma.publicHoliday.findMany({ select: { date: true } }),
+  ]);
+  const holidayDates = new Set(holidays.map((h) => toDateKey(h.date)));
+  return (company: string | null | undefined) => {
+    const pattern = resolvePolicy(company)?.workDaysPattern ?? "MON_FRI";
+    return { rolling: pattern === "MON_SUN", isWorkDay: (day: Date) => isWorkDay(day, pattern, holidayDates) };
+  };
 }
 
 /**
@@ -56,7 +70,7 @@ export async function loadPayrollItems(
         where: { date: { gte: start, lte: end }, approvalStatus: "APPROVED" },
         select: { hours: true, type: true },
       },
-      salaries: { orderBy: { effectiveFrom: "desc" }, take: 1, select: { gajiPokok: true } },
+      salaries: { orderBy: [...SALARY_ORDER], select: { gajiPokok: true, effectiveFrom: true } },
       bpjsEnrollment: true,
       pph21Profile: { select: { ptkpStatus: true } },
       // Untuk rincian potongan tidak masuk: cuti/izin/sakit yang disetujui di periode ini
@@ -86,7 +100,7 @@ export async function loadPayrollItems(
         name: u.name,
         userId: u.userId,
         company: u.company,
-        gajiPokok: u.salaries[0]?.gajiPokok ?? 0,
+        gajiPokok: salaryAt(u.salaries, end),
         attendances: u.attendances.filter((a) => a.date >= start),
         overtimes: u.overtimes,
         periodDays,
@@ -104,6 +118,7 @@ export async function loadPayrollItems(
       bpjsRates: u.bpjsEnrollment,
       attendanceExempt: u.attendanceExempt,
       avatarUrl: avatarUrl(u.avatarPath),
+      salaryHistory: salaryHistory(u.salaries),
       /** Tanda BMCG karyawan sekarang; bisa beda dari meal.bmcg bila payroll sudah disetujui */
       bmcgMeal: u.bmcgMeal,
       leaves: u.leaveRequests.map((l) => ({

@@ -9,6 +9,7 @@ import fs from "fs";
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/lib/prisma";
 import { generateNextNik, uniqueUserIdFromName } from "../src/lib/nik";
+import { getPeriodRange } from "../src/lib/period";
 
 const DEFAULT_SOURCE =
   "https://docs.google.com/spreadsheets/d/16rzJfvLP7NdlNvonzqd9Fax6GT5WkFCQrM6weHbjrE8/export?format=csv&gid=2015628032";
@@ -112,6 +113,8 @@ async function main() {
     .filter((r) => /^\d+$/.test(r[0]?.trim() ?? "") && r[C.name]?.trim())
     .map((r) => {
       const year = Number(/\d{4}/.exec(r[C.period] ?? "")?.[0] ?? new Date().getFullYear());
+      const month = MONTHS[/[a-z]+/i.exec(r[C.period] ?? "")?.[0].toLowerCase() ?? ""];
+      if (!month) throw new Error(`Periode "${r[C.period]}" tidak dikenali (${r[C.name]})`);
       const real = rupiah(r[C.real]);
       const base = rupiah(r[C.base]);
       return {
@@ -122,6 +125,7 @@ async function main() {
         salary: real > 0 ? real : base,
         fromBase: !(real > 0),
         joinDate: joinDateFrom(r, year),
+        effectiveFrom: getPeriodRange(year, month).start,
       };
     });
 
@@ -176,7 +180,7 @@ async function main() {
       `~ GAJI   ${user.name.padEnd(42)} ${current === null ? "(belum ada)" : current.toLocaleString("id-ID")} → ${e.salary.toLocaleString("id-ID")}${e.fromBase ? "  [estimasi kosong, pakai gaji pokok]" : ""}`
     );
     if (!dry && e.salary > 0) {
-      await prisma.userSalary.create({ data: { userId: user.nik, gajiPokok: e.salary } });
+      await prisma.userSalary.create({ data: { userId: user.nik, gajiPokok: e.salary, effectiveFrom: e.effectiveFrom } });
     }
     salaryChanged++;
   }
